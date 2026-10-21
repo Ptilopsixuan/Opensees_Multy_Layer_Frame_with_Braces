@@ -1,5 +1,4 @@
-wipe
-model BasicBuilder -ndm 3 -ndf 6
+source parameters.tcl
 
 # # output node coordinates to file
 # set outputFile [file join [pwd] "node_coordinates.txt"]
@@ -9,13 +8,6 @@ model BasicBuilder -ndm 3 -ndf 6
 # ======================================================================
 # ======================== Node Generation =============================
 # ======================================================================
-set layer 9
-set storyHeights {5490.0 3960.0 3960.0 3960.0 3960.0 3960.0 3960.0 3960.0 3960.0}
-set Width 9140.0
-set rigidColumn {{500.0 207.0} {500.0 207.0} {500.0 207.0} {450.0 207.0} {450.0 207.0} {450.0 207.0} {400.0 207.0} {400.0 207.0} {400.0 0.0}}
-set rigidBeam {450.0 450.0 400.0 400.0 400.0 350.0 350.0 350.0 181.0}
-set rigidBrace {450.0 450.0 450.0 400.0 400.0 400.0 350.0 350.0 350.0}
-
 # node start with 1, following 2-digit for layer and 2-digit for node
 set cumZ 0.0
 for {set i 0} {$i < $layer} {incr i} {
@@ -90,10 +82,8 @@ for {set i 0} {$i < $layer} {incr i} {
 # puts "node coordinates saved to $outputFile"
 
 # ======================================================================
-# ======================== Mass Generation =============================
+# ==================== Mass & Fixity Generation ========================
 # ======================================================================
-set m 130.0
-
 # fixed supports at the base of the frame
 fix 10101 1 1 1 1 0 1
 fix 10104 1 1 1 1 0 1
