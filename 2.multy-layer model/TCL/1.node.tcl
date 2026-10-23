@@ -82,7 +82,6 @@ for {set i 0} {$i < $layer} {incr i} {
         fix $right 0 1 0 1 0 1
         logTag fix $left $story lateral-floor "0 1 0 1 0 1"
         logTag fix $right $story lateral-floor "0 1 0 1 0 1"
-        tieNodes $left $right $story 1
     } else {
         tieNodes [expr {$n + 7}] [expr {$n + 47}] $story 1 2 3 4 6
         tieNodes [expr {$n + 8}] [expr {$n + 48}] $story 1 2 3 4 6
@@ -99,7 +98,18 @@ for {set i 0} {$i < $layer} {incr i} {
     logTag fix $gravity $story gravity-floor "0 1 0 1 0 1"
     logTag fix [expr {$n + 51}] $story gravity-beam-support "0 1 1 1 0 1"
     logTag fix [expr {$n + 54}] $story gravity-beam-support "0 1 1 1 0 1"
-    tieNodes [lindex $floorRightNodes $i] $gravity $story 1
-    tieNodes $gravity [expr {$n + 52}] $story 1 2 3 4 6
-    tieNodes $gravity [expr {$n + 53}] $story 1 2 3 4 6
+    # 每层以重力柱 50 为共同主节点，避免 equalDOF 多级传递。
+    # 1～8 层左右柱的 UX 相等；屋面仍只耦合右柱，不增加左右柱约束。
+    if {$story < $layer} {
+        tieNodes $gravity [lindex $floorLeftNodes $i] $story 1
+    }
+    tieNodes $gravity [lindex $floorRightNodes $i] $story 1
+    foreach order {52 53} {
+        set joint [expr {$n + $order}]
+        # 原来 joint 的 UY/RX/RZ 等于重力柱的零位移，现直接固定。
+        # UX/UZ 仍与重力柱相等；RY 独立，由梁端转动弹簧控制。
+        fix $joint 0 1 0 1 0 1
+        logTag fix $joint $story gravity-beam-joint "0 1 0 1 0 1"
+        tieNodes $gravity $joint $story 1 3
+    }
 }

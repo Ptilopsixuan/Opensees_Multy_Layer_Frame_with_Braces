@@ -84,11 +84,8 @@ set g 9816.0
 set dampingRatio 0.03
 set numModes 3
 set analysisTimeStep 0.02
-# 原始节点文件有多级 equalDOF，采用 Penalty 处理；过大的罚系数会损失数值精度。
-set constraintPenaltySP 1.0e14
-set constraintPenaltyMP 1.0e14
 set gravitySteps 10
-# Penalty 的大约束力会干扰 EnergyIncr，改用 NormDispIncr 检查位移增量。
+# 使用位移增量判据，重力与地震分析分别设置容差。
 set gravityTestTolerance 1.0e-7
 set gravityMaxIterations 2000
 set testTolerance 1.0e-7
