@@ -1,42 +1,26 @@
-source [file join [file dirname [file normalize [info script]]] "1.frame.tcl"]
-
-# brace material; assume area = 1
-# 10.14006/j.jzjgxb.2024.0207 Table 3
-set fy 288.0
-set ES 208000.0
-set k1Factor 3.0
-set fuPT 1945.0
-set EPT 99000.0
-# 10.1002/eqe.3463 Section 4.4
-set DriftAtFrac 0.045
-set lambdaF 0.03
-set PTRatio 0.75
-
-set ptLength [expr {$PTRatio * $braceLength}]
-set euPT [expr {$fuPT / $EPT}]
-set Fpre [expr {(1 + $lambdaF) / 2.0 * $targetYieldForce}]
-set Ffri [expr {(1 - $lambdaF) / 2.0 * $targetYieldForce}]
-
-set k1 [expr {$k1Factor * $ES * $targetYieldForce / $fy}]
-
-set dFrac [expr {$DriftAtFrac * $h * cos($braceAngle)}]
-set Dk2 [expr {2.0 * $euPT * $PTRatio - $dFrac / $braceLength}]
-set k2 [expr {$Fpre / $Dk2}]
-
-set ptArea [expr {$k2 * $PTRatio / $EPT}]
-set ePTInit [expr {$Fpre / $ptArea / $EPT / 2.0}]
-set eyS [expr {$targetYieldForce / $k1}]
-set eFracture [expr {($euPT - $ePTInit) * 2.0 * $ptLength / $braceLength}]
-set FPTMax [expr {$Fpre + (0.1 - $eyS) * $k2}]
-
-set ptStrains [list [expr {-0.1}] [expr {-$eyS}] 0.0 [expr {$eyS}] 0.1]
-set ptStresses [list [expr {-$FPTMax}] [expr {-$Fpre}] 0.0 $Fpre $FPTMax]
-
-uniaxialMaterial ElasticMultiLinear 30011 -strain {*}$ptStrains -stress {*}$ptStresses
-uniaxialMaterial MinMax 30012 30011 -min [expr {-$eFracture}] -max $eFracture
-uniaxialMaterial ElasticPP 30013 [expr {$Ffri / $eyS}] $eyS
-uniaxialMaterial Parallel 30010 30012 30013
-
-set area 1.0
-
-puts "tsc.tcl loaded"
+proc make_tsc {Fy elementTag L h theta} {
+    global tsc
+    set mat [expr {$elementTag*100}]
+    set ptLength [expr {$tsc(PTRatio)*$L}]
+    set euPT [expr {$tsc(fuPT)/$tsc(EPT)}]
+    set Fpre [expr {(1+$tsc(lambdaF))*$Fy/2.0}]
+    set Ffri [expr {(1-$tsc(lambdaF))*$Fy/2.0}]
+    set k1 [expr {$tsc(k1Factor)*$tsc(E)*$Fy/$tsc(fy)}]
+    set dFrac [expr {$tsc(driftAtFracture)*$h*cos($theta)}]
+    set availableStrain [expr {2*$euPT*$tsc(PTRatio)-$dFrac/$L}]
+    if {$availableStrain <= 0} {error "TSC $elementTag: insufficient PT strain reserve"}
+    set k2 [expr {$Fpre/$availableStrain}]
+    set ptArea [expr {$k2*$tsc(PTRatio)/$tsc(EPT)}]
+    set ePTInit [expr {$Fpre/$ptArea/$tsc(EPT)/2.0}]
+    set ey [expr {$Fy/$k1}]
+    set eFracture [expr {($euPT-$ePTInit)*2*$ptLength/$L}]
+    if {$eFracture <= $ey} {error "TSC $elementTag: fracture precedes yield"}
+    set FPTMax [expr {$Fpre+(0.1-$ey)*$k2}]
+    set strains [list -0.1 [expr {-$ey}] 0 $ey 0.1]
+    set stresses [list [expr {-$FPTMax}] [expr {-$Fpre}] 0 $Fpre $FPTMax]
+    addMaterial $elementTag ElasticMultiLinear [expr {$mat+1}] -strain {*}$strains -stress {*}$stresses
+    addMaterial $elementTag MinMax [expr {$mat+2}] [expr {$mat+1}] -min [expr {-$eFracture}] -max $eFracture
+    addMaterial $elementTag ElasticPP [expr {$mat+3}] [expr {$Ffri/$ey}] $ey
+    addMaterial $elementTag Parallel $mat [expr {$mat+2}] [expr {$mat+3}]
+    return [list 1.0 $mat]
+}
