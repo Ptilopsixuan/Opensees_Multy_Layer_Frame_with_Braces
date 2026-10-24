@@ -1,4 +1,4 @@
-"""First-story axial loops; BFLP also includes a combined lateral response."""
+"""First-story force-strain loops; BFLP also includes a combined lateral response."""
 from pathlib import Path
 import sys
 
@@ -22,8 +22,11 @@ def plot_brace_hysteresis(case_dir: Path) -> None:
     axial = axes[0, 0]
     for i in indices:
         tag = info[i]["element"]
-        axial.plot(deformation[:, i+1], force[:, i+1] / 1000, linewidth=0.8, label=f"Brace {tag}")
-    axial.set(xlabel="Axial extension (mm)", ylabel="Axial force (kN)", title="First-story axial response")
+        # 伸长率 = 轴向伸长 / 该支撑初始净长；乘以 100 后以百分数显示。
+        length = float(info[i]["length_mm"])
+        strain_percent = deformation[:, i+1] / length * 100
+        axial.plot(strain_percent, force[:, i+1] / 1000, linewidth=0.8, label=f"Brace {tag}")
+    axial.set(xlabel="Axial strain (%)", ylabel="Axial force (kN)", title="First-story axial response")
     axial.legend()
     axial.grid(alpha=0.25)
     if count == 2:
@@ -41,7 +44,8 @@ def plot_brace_hysteresis(case_dir: Path) -> None:
         combined = axes[0, 1]
         combined.plot(drift[:, 0] * heights[0], lateral_force / 1000, color="teal", linewidth=0.8)
         combined.set(xlabel="First-story displacement from gravity state (mm)",
-                     ylabel="Projected brace resistance (kN)", title="BFLP pair: sum of horizontal components")
+                     ylabel="Projected brace resistance (kN)",
+                     title=f"{case_dir.parent.name.upper()} pair: sum of horizontal components")
         combined.grid(alpha=0.25)
         np.savetxt(case_dir / "bflp_combined_hysteresis.csv",
                    np.column_stack((time, drift[:, 0] * heights[0], lateral_force)),

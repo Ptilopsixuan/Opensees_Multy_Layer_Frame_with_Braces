@@ -1,0 +1,193 @@
+# Entry point, normally called by PY/run.py.
+# Arguments: brace accelFile waveDt scale analysisDt npts outputDir buildOnly
+# Optional ninth argument: free-vibration duration (-1 keeps the parameter file).
+# Optional tenth argument: a Tcl file overriding selected default parameters.
+set scriptDir [file dirname [file normalize [info script]]]
+source [file join $scriptDir function.tcl]
+source [file join $scriptDir 0.parameters.tcl]
+if {[llength $argv] < 8 || [llength $argv] > 10} {
+    puts stderr "Usage: OpenSees 5.analysis.tcl brace accelFile waveDt scale analysisDt npts outputDir buildOnly ?freeTime? ?parameters?"
+    exit 1
+}
+lassign $argv braceType accelFile waveDt groundScale analysisDt motionPoints outputDir buildOnly
+file mkdir $outputDir
+set statusFile [open [file join $outputDir status.csv] w]
+csvRow $statusFile {key value}
+csvRow $statusFile {status running}
+flush $statusFile
+set numberingFile [open [file join $outputDir numbering.csv] w]
+csvRow $numberingFile {category tag owner role details}
+array set usedTags {}
+
+set failed [catch {
+    if {$braceType ni {brb csc tsc lpsc bflp bflp2}} {error "Unknown brace type: $braceType"}
+    if {[llength $argv] == 10 && [lindex $argv 9] ne ""} {source [lindex $argv 9]}
+    if {[llength $argv] >= 9 && [lindex $argv 8] >= 0} {set freeVibrationTime [lindex $argv 8]}
+    # A negative analysisDt asks for the central parameter-file default.
+    if {$analysisDt < 0} {set analysisDt $analysisTimeStep}
+    if {$waveDt <= 0 || $analysisDt <= 0 || $groundScale < 0 || $motionPoints < 2} {error "Invalid ground-motion arguments"}
+    validateParameters
+    csvRow $statusFile [list analysis_dt_s $analysisDt]
+    csvRow $statusFile [list gravity_acceleration_mm_s2 $g]
+    csvRow $statusFile {constraint_handler Plain}
+    csvRow $statusFile {convergence_test NormDispIncr}
+    csvRow $statusFile [list convergence_tolerance $testTolerance]
+    csvRow $statusFile [list lateral_base_rotation_fixed $baseRotationFixed]
+    csvRow $statusFile [list gravity_base_rotation_fixed $gravityBaseRotationFixed]
+    if {$braceType eq "bflp"} {
+        csvRow $statusFile {bflp_stop_material ElasticPPGap}
+        csvRow $statusFile {brace_material_source single_story_tcl}
+    } elseif {$braceType eq "bflp2"} {
+        csvRow $statusFile {bflp_stop_material ElasticMultiLinear}
+        csvRow $statusFile {brace_material_source legacy_python}
+    }
+    wipe
+    model BasicBuilder -ndm 3 -ndf 6
+    source [file join $scriptDir 1.node.tcl]
+    source [file join $scriptDir 2.element.tcl]
+    source [file join $scriptDir 4.brace.tcl]
+
+    set floorsFile [open [file join $outputDir floors.csv] w]
+    csvRow $floorsFile {story height_mm elevation_mm left_node right_node gravity_node}
+    set elevation 0.0
+    for {set i 0} {$i < $layer} {incr i} {
+        set height [lindex $storyHeights $i]
+        set elevation [expr {$elevation+$height}]
+        csvRow $floorsFile [list [expr {$i+1}] $height $elevation [lindex $floorLeftNodes $i] [lindex $floorRightNodes $i] [lindex $floorGravityNodes $i]]
+    }
+    close $floorsFile
+
+    # MATLAB BuildModel reports modes before applying gravity.
+    # equalDOF 已改为共同主节点，且没有与 fix 重复的耦合自由度。
+    # Plain 可直接处理这些等位移约束，并兼容当前 3.0 程序的 modalDamping。
+    constraints Plain
+    numberer RCM
+    system BandGeneral
+    set modes [expr {min($numModes,$layer)}]
+    set initialEigenvalues [eigen -genBandArpack $modes]
+    csvRow $statusFile [list eigenvalue_initial_1 [lindex $initialEigenvalues 0]]
+    writePeriods [file join $outputDir periods_initial.csv] $initialEigenvalues
+
+    # 1. Gravity equilibrium, then keep gravity loads constant.
+    timeSeries Linear 601
+    logTag timeSeries 601 0 gravity Linear
+    pattern Plain 601 601 {
+        for {set i 0} {$i < $layer} {incr i} {
+            load [lindex $floorLeftNodes $i] 0 0 [expr {-$gravitySideLoad}] 0 0 0
+            load [lindex $floorRightNodes $i] 0 0 [expr {-$gravitySideLoad}] 0 0 0
+            load [lindex $floorGravityNodes $i] 0 0 [expr {-$gravityColumnLoad}] 0 0 0
+            set beamTag [expr {20108+100*$i}]
+            set span [expr {$Width-2*[lindex $rigidBeam $i]}]
+            set positions [lindex $gravityBeamPointPositions $i]
+            set pointLoad [expr {$gravityBeamTotalLoad/double([llength $positions])}]
+            foreach x $positions {
+                set xi [expr {($x-[lindex $rigidBeam $i])/$span}]
+                eleLoad -ele $beamTag -type -beamPoint 0 [expr {-$pointLoad}] $xi
+                logTag load $beamTag [expr {$i+1}] gravity-beam-point "globalX=$x forceZ=[expr {-$pointLoad}] relativePosition=$xi"
+            }
+        }
+    }
+    logTag pattern 601 0 gravity "Plain series=601; side=$gravitySideLoad beamTotal=$gravityBeamTotalLoad (3 points) gravityColumn=$gravityColumnLoad per floor"
+    constraints Plain
+    numberer RCM
+    system BandGeneral
+    test NormDispIncr $gravityTestTolerance $gravityMaxIterations 0
+    algorithm Newton
+    integrator LoadControl [expr {1.0/$gravitySteps}]
+    analysis Static
+    if {[analyze $gravitySteps] != 0} {error "Gravity analysis did not converge"}
+    loadConst -time 0.0
+    reactions
+    set supports {10101 10104 10149}
+    for {set i 0} {$i < $layer} {incr i} {
+        lappend supports [expr {10151+100*$i}] [expr {10154+100*$i}]
+    }
+    set verticalReaction 0.0
+    foreach tag $supports {set verticalReaction [expr {$verticalReaction+[nodeReaction $tag 3]}]}
+    set gravityTotal [expr {$layer*(2*$gravitySideLoad+$gravityBeamTotalLoad+$gravityColumnLoad)}]
+    csvRow $statusFile [list gravity_load_N $gravityTotal]
+    csvRow $statusFile [list gravity_reaction_N $verticalReaction]
+    if {abs($verticalReaction-$gravityTotal) > 0.001*$gravityTotal} {error "Gravity vertical reactions do not balance applied loads"}
+
+    # 2. Modes of the gravity-loaded model.
+    wipeAnalysis
+    constraints Plain
+    numberer RCM
+    system BandGeneral
+    set eigenvalues [eigen -genBandArpack $modes]
+    csvRow $statusFile [list eigenvalue_gravity_1 [lindex $eigenvalues 0]]
+    if {$braceType in {bflp bflp2}} {
+        writeBraceState [file join $outputDir gravity_brace_state.csv] $braceTags
+    }
+    writePeriods [file join $outputDir periods.csv] $eigenvalues
+    puts "$braceType: [llength [getNodeTags]] nodes, [llength [getEleTags]] elements; gravity equilibrated."
+
+    if {$buildOnly} {
+        csvRow $statusFile {status built}
+    } else {
+        # 3. Uniform excitation in global X; input acceleration is in g.
+        timeSeries Path 602 -dt $waveDt -filePath $accelFile -factor [expr {$groundScale*$g}]
+        logTag timeSeries 602 0 earthquake "Path file=$accelFile dt=$waveDt scale=$groundScale g=$g"
+        pattern UniformExcitation 602 1 -accel 602
+        logTag pattern 602 0 earthquake "UniformExcitation direction=1 series=602"
+        # RunAnalysis.tcl uses the gravity-loaded modes for 3% modal damping.
+        modalDamping $dampingRatio
+        csvRow $statusFile {damping_model modal}
+        csvRow $statusFile [list modal_damping_ratio $dampingRatio]
+        csvRow $statusFile [list modal_damping_modes $modes]
+        csvRow $statusFile [list residual_window_s $residualWindow]
+
+        set recorderTag [recorder Node -file [file join $outputDir floor_disp.out] -precision 12 -time -node {*}$floorLeftNodes -dof 1 disp]
+        logTag recorder $recorderTag 0 floor-displacement "nodes=$floorLeftNodes dof=1; mm; includes gravity state"
+        set recorderTag [recorder Node -file [file join $outputDir floor_accel_relative.out] -precision 12 -time -node {*}$floorLeftNodes -dof 1 accel]
+        logTag recorder $recorderTag 0 relative-acceleration "nodes=$floorLeftNodes dof=1; mm/s2"
+        set recorderTag [recorder Node -file [file join $outputDir floor_accel_absolute.out] -timeSeries 602 -precision 12 -time -node {*}$floorLeftNodes -dof 1 accel]
+        logTag recorder $recorderTag 0 absolute-acceleration "nodes=$floorLeftNodes dof=1 series=602; mm/s2"
+        set recorderTag [recorder Element -file [file join $outputDir brace_force.out] -precision 12 -time -ele {*}$braceTags axialForce]
+        logTag recorder $recorderTag 0 brace-force "elements=$braceTags; N; tension positive"
+        set recorderTag [recorder Element -file [file join $outputDir brace_deformation.out] -precision 12 -time -ele {*}$braceTags deformations]
+        logTag recorder $recorderTag 0 brace-deformation "elements=$braceTags; axial extension in mm"
+        set recorderTag [recorder Node -file [file join $outputDir base_reaction.out] -precision 12 -time -node 10101 10104 10149 -dof 1 reaction]
+        logTag recorder $recorderTag 0 base-reaction "nodes=10101 10104 10149; dof=1; N"
+        record
+        system UmfPack
+        integrator Newmark 0.5 0.25
+        test NormDispIncr $testTolerance $maxIterations 0
+        algorithm KrylovNewton
+        analysis Transient
+        set recordEnd [expr {($motionPoints-1)*$waveDt}]
+        set targetTime [expr {$recordEnd+$freeVibrationTime}]
+        csvRow $statusFile [list record_end_s $recordEnd]
+        csvRow $statusFile [list target_time_s $targetTime]
+        set nextProgress 10.0
+        while {[getTime] < $targetTime-1.0e-9} {
+            set dt [expr {min($analysisDt,$targetTime-[getTime])}]
+            if {[transientStep $dt 0] != 0} {error "Transient analysis failed at t=[getTime] s"}
+            set previous 0.0
+            for {set i 0} {$i < $layer} {incr i} {
+                set current [nodeDisp [lindex $floorLeftNodes $i] 1]
+                set drift [expr {abs(($current-$previous)/[lindex $storyHeights $i])}]
+                if {$drift > $collapseDriftLimit} {error "Drift limit exceeded at story [expr {$i+1}], t=[getTime] s"}
+                set previous $current
+            }
+            if {[getTime] >= $nextProgress} {
+                puts "$braceType: t=[format %.2f [getTime]] / [format %.2f $targetTime] s"
+                set nextProgress [expr {$nextProgress+10}]
+            }
+        }
+        csvRow $statusFile [list reached_time_s [getTime]]
+        csvRow $statusFile {status completed}
+        remove recorders
+    }
+} message options]
+if {$failed} {
+    csvRow $statusFile {status failed}
+    csvRow $statusFile [list message $message]
+    puts stderr [dict get $options -errorinfo]
+}
+close $numberingFile
+close $statusFile
+wipe
+if {$failed} {exit 1}
+puts "Output: $outputDir"
+exit 0

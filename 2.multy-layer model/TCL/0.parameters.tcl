@@ -76,9 +76,11 @@ array set brb {fy 288.0 E 208000.0 b 0.005 R0 20 CR1 0.925 CR2 0.15 a1 0.05 a2 1
 array set csc {fy 288.0 E 208000.0 k1Factor 3.0 fuPT 1945.0 EPT 99000.0 driftAtFuse 0.02 lambdaF 0.03 lambdaD 1.15 PTRatio 0.75}
 array set tsc {fy 288.0 E 208000.0 k1Factor 3.0 fuPT 1945.0 EPT 99000.0 driftAtFracture 0.045 lambdaF 0.03 PTRatio 0.75}
 array set lpsc {Fpre 30000.0 deltaSC 0.025 CkRS 3.0 dFT 3.0 fyS 212.0 fuS 438.0 E 197000.0 hS 0.011 euS 0.4 fyPT 785.0 EPT 206000.0 PTRatio 0.75 FuSpr 64000.0 dSprPreOne 1.44 dSprAllOne 3.6}
-# 默认保留单层案例的 ElasticPPGap；可选 ElasticMultiLinear 用于数值对照。
-# 只改变三处单侧限位的实现，串并联关系、限位刚度与其他物性不变。
+# BFLP 严格采用单层案例。stopMaterial 只用于识别旧覆盖文件，不能再切换。
 array set bflp {Fpre 30000.0 CkRS 1.0 dFT 3.0 fyS 212.0 fuS 438.0 E 197000.0 hS 0.011 euS 0.4 FSpr 500000.0 stopMaterial ElasticPPGap}
+# BFLP2 独立采用旧 Python braces.py + design.py + config.py 的完整定义。
+# edLengthDivisor、reservedLengthFactor 固定对应其 l_ed=L/1.8、预留长=0.4*l_ed。
+array set bflp2 {Fpre 50000.0 CkRS 1.0 dFT 2.0 fyS 210.0 fuS 570.0 E 200000.0 hS 0.01 euS 0.35 epsilonPlatform 0.001 FSpr 500000.0 edLengthDivisor 1.8 reservedLengthFactor 0.4 enlargeFactor 10.0}
 
 set g 9816.0
 set dampingRatio 0.03

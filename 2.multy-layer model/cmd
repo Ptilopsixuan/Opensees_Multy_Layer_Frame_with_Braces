@@ -1,1 +1,2 @@
-python "2.multy-layer model/PY/plot_frame_geometry.py" --brace brb
+& C:\Users\Ptilopsis\miniconda3\python.exe "C:/Users/Ptilopsis/Desktop/frame/2.multy-layer model/PY/run.py" --braces brb csc tsc lpsc
+& C:\Users\Ptilopsis\miniconda3\python.exe "C:/Users/Ptilopsis/Desktop/frame/2.multy-layer model/PY/plot_frame_geometry.py" --brace brb bflp

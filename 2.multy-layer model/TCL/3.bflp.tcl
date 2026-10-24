@@ -1,43 +1,34 @@
-source [file join [file dirname [file normalize [info script]]] "1.frame.tcl"]
+# 严格对应 1.brace hysteresis/TCL/2.bflp.tcl。
+# 只将固定材料号改为 elementTag*100 及其偏移；不调用单层框架文件。
+# Fy 是每根支撑的目标屈服力，L 是该 truss 的初始净长。
+proc make_bflp {Fy elementTag L h theta} {
+    global bflp
+    set mat [expr {$elementTag*100}]
+    set E $bflp(E)
+    set fy $bflp(fyS)
+    set fu $bflp(fuS)
+    set eu $bflp(euS)
+    set area [expr {$Fy/$fy}]
+    set ey [expr {$fy/$E}]
+    set esh [expr {2*$ey}]
+    set SRatio [expr {1.0/(1+2*$eu)}]
+    set effectiveE [expr {$E/$SRatio}]
+    set reserve [expr {$eu*$L*$SRatio}]
 
-set lambdaF [expr {30000.0 / $targetYieldForce}]
-set CkRS 1.0
-set dFT 3
-
-set fyS 212.0
-set fuS 438.0
-set Es 197000.0
-set eyS [expr {$fyS / $Es}]
-set eshS [expr {(1 + 1) * $eyS}]
-set hS 0.011; # Esh / Es
-set euS 0.4
-set yieldArea [expr {$targetYieldForce / $fyS}]
-
-set SRatio [expr 1 / (1 + 2 * $euS)]
-set EsEff [expr {$Es / $SRatio}]
-set lS [expr {$braceLength * $SRatio}]
-set dReserve [expr {$euS * $lS}]
-set reserveRatio [expr {$dReserve / $braceLength}]
-
-set Fpre [expr $lambdaF * $targetYieldForce]
-set FSpr 500000.0
-
-uniaxialMaterial Ratchet 30011 [expr {$CkRS * $EsEff}] [expr {$dFT / $braceLength}]
-uniaxialMaterial Elastic 30012 [expr {$Es / 10000.0}]
-uniaxialMaterial Parallel 30013 30011 30012
-uniaxialMaterial ElasticPPGap 30014 [expr {$Es * 10000.0}] [expr {-$fuS * 10000.0}] [expr {-$dReserve / $braceLength}]
-uniaxialMaterial Parallel 30015 30013 30014
-uniaxialMaterial ReinforcingSteel 30016 $fyS $fuS $EsEff [expr {$hS * $EsEff}] [expr {$eshS * $SRatio}] [expr {$euS * $SRatio}]
-uniaxialMaterial Series 30017 30015 30016
-uniaxialMaterial ElasticPPGap 30018 [expr {$Es * 10000.0}] [expr {-$fuS * 10000.0}] 0.0
-uniaxialMaterial Parallel 30019 30017 30018
-
-uniaxialMaterial ElasticPPGap 30020 [expr {$Es * 10000.0}] [expr {$fuS * 10000.0}] 0.0
-set sprStrains [list [expr {-0.1}] [expr {-0.00004}] 0.0]
-set sprStresses [list [expr {-$FSpr / $yieldArea}] [expr {-$Fpre / $yieldArea}] 0.0]
-uniaxialMaterial ElasticMultiLinear 30021 -strain {*}$sprStrains -stress {*}$sprStresses
-uniaxialMaterial Parallel 30022 30021 30020
-
-uniaxialMaterial Series 30010 30019 30022
-set area $yieldArea
-puts "bflp.tcl loaded"
+    addMaterial $elementTag Ratchet [expr {$mat+1}] [expr {$bflp(CkRS)*$effectiveE}] [expr {$bflp(dFT)/$L}]
+    addMaterial $elementTag Elastic [expr {$mat+2}] [expr {$E/10000.0}]
+    addMaterial $elementTag Parallel [expr {$mat+3}] [expr {$mat+1}] [expr {$mat+2}]
+    addMaterial $elementTag ElasticPPGap [expr {$mat+4}] [expr {$E*10000}] [expr {-$fu*10000}] [expr {-$reserve/$L}]
+    addMaterial $elementTag Parallel [expr {$mat+5}] [expr {$mat+3}] [expr {$mat+4}]
+    addMaterial $elementTag ReinforcingSteel [expr {$mat+6}] $fy $fu $effectiveE [expr {$bflp(hS)*$effectiveE}] [expr {$esh*$SRatio}] [expr {$eu*$SRatio}]
+    addMaterial $elementTag Series [expr {$mat+7}] [expr {$mat+5}] [expr {$mat+6}]
+    addMaterial $elementTag ElasticPPGap [expr {$mat+8}] [expr {$E*10000}] [expr {-$fu*10000}] 0.0
+    addMaterial $elementTag Parallel [expr {$mat+9}] [expr {$mat+7}] [expr {$mat+8}]
+    addMaterial $elementTag ElasticPPGap [expr {$mat+10}] [expr {$E*10000}] [expr {$fu*10000}] 0.0
+    set strains {-0.1 -0.00004 0}
+    set stresses [list [expr {-$bflp(FSpr)/$area}] [expr {-$bflp(Fpre)/$area}] 0]
+    addMaterial $elementTag ElasticMultiLinear [expr {$mat+11}] -strain {*}$strains -stress {*}$stresses
+    addMaterial $elementTag Parallel [expr {$mat+12}] [expr {$mat+11}] [expr {$mat+10}]
+    addMaterial $elementTag Series $mat [expr {$mat+9}] [expr {$mat+12}]
+    return [list $area $mat]
+}

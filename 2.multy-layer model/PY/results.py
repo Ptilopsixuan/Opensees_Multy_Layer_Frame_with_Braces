@@ -45,8 +45,8 @@ def summarize(case_dir: Path) -> None:
         mask = time > start
         tail_time = np.concatenate(([start], time[mask]))
         tail_drift = np.vstack(([np.interp(start, time, drift[:, i]) for i in range(len(heights))], drift[mask]))
-        # Time-weighted averaging also handles adaptive substeps.
-        residual = np.trapezoid(tail_drift, tail_time, axis=0) / window
+        # 先对末段位移角做时间加权平均，再取绝对值；兼容自适应子步。
+        residual = np.abs(np.trapezoid(tail_drift, tail_time, axis=0) / window)
     with (case_dir / "drift_summary.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
         writer.writerow(["story", "max_abs_drift", "residual_mean_drift", "final_drift"])
