@@ -94,6 +94,6 @@ set maxSubdivisions 28
 # 不收敛仍可继续二分，直到 minAnalysisDt / maxSubdivisions 限制。
 set stepRecoverySteps 8
 set warningMaxSubdivisions 4
-set freeVibrationTime 20.0
-set residualWindow 5.0
+# 地震动结束后自由振动 10 秒，残余响应取最终时刻值。
+set freeVibrationTime 10.0
 set collapseDriftLimit 0.10

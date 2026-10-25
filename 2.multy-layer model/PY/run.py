@@ -109,9 +109,11 @@ def run_case(args: argparse.Namespace, brace: str, wave: Path) -> Path:
         if not args.no_plots:
             from plot_max_drift import plot_max_drift
             from plot_res_drift import plot_res_drift
+            from plot_roof_displacement import plot_roof_displacement
             from plot_brace_hysteresis import plot_brace_hysteresis
             plot_max_drift(case_dir)
             plot_res_drift(case_dir)
+            plot_roof_displacement(case_dir)
             plot_brace_hysteresis(case_dir)
     print(f"{brace}: {expected_status}", flush=True)
     return case_dir

@@ -19,6 +19,14 @@ def history(case_dir: Path, filename: str) -> np.ndarray:
     return data
 
 
+def roof_displacement_history(case_dir: Path) -> tuple[np.ndarray, np.ndarray]:
+    data = history(case_dir, "floor_disp.out")
+    if data.shape[1] < 2:
+        raise ValueError("floor_disp.out: expected a time column and floor displacements")
+    # The last response column is the roof; remove the equilibrated gravity offset.
+    return data[:, 0], data[:, -1] - data[0, -1]
+
+
 def drift_history(case_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     data = history(case_dir, "floor_disp.out")
     heights = np.array([float(row["height_mm"]) for row in table(case_dir, "floors.csv")])
@@ -30,6 +38,39 @@ def drift_history(case_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return data[:, 0], story_displacement / heights, heights
 
 
+def brace_lateral_history(case_dir: Path, story: int = 1) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return story displacement (mm) and the sum of brace horizontal forces (N)."""
+    time, drift, heights = drift_history(case_dir)
+    if not 1 <= story <= len(heights):
+        raise ValueError(f"Story {story} is outside the model's floor range")
+    info = table(case_dir, "brace_info.csv")
+    indices = [i for i, row in enumerate(info) if int(row["story"]) == story]
+    if not indices:
+        raise ValueError(f"No braces recorded for story {story}")
+    force = history(case_dir, "brace_force.out")
+    if force.shape[1] != len(info) + 1:
+        raise ValueError("Brace force columns do not match brace_info.csv")
+    if len(time) != len(force) or not np.allclose(time, force[:, 0], atol=1e-8, rtol=0):
+        raise ValueError("Floor and brace histories do not align")
+    nodes = {row["tag"]: row for row in table(case_dir, "numbering.csv") if row["category"] == "node"}
+
+    def x_of(tag: str) -> float:
+        coordinates = dict(item.split("=", 1) for item in nodes[tag]["details"].split())
+        return float(coordinates["x"])
+
+    lateral_force = np.zeros(len(time))
+    for i in indices:
+        row = info[i]
+        length = float(row["length_mm"])
+        if not np.isfinite(length) or length <= 0:
+            raise ValueError(f"Brace {row['element']} has an invalid initial length")
+        cosine = (x_of(row["node_j"]) - x_of(row["node_i"])) / length
+        if not np.isfinite(cosine) or abs(cosine) > 1 + 1e-8:
+            raise ValueError(f"Brace {row['element']} has invalid node coordinates")
+        lateral_force += force[:, i + 1] * cosine
+    return time, drift[:, story - 1] * heights[story - 1], lateral_force
+
+
 def summarize(case_dir: Path) -> None:
     time, drift, heights = drift_history(case_dir)
     status = {row["key"]: row["value"] for row in table(case_dir, "status.csv")}
@@ -37,19 +78,11 @@ def summarize(case_dir: Path) -> None:
         raise ValueError("Cannot summarize an incomplete analysis")
     if not np.isclose(time[-1], float(status["target_time_s"]), atol=1e-7, rtol=0):
         raise ValueError("Response history does not reach the requested end time")
-    record_end = float(status["record_end_s"])
-    window = float(status["residual_window_s"])
-    residual = np.full(len(heights), np.nan)
-    if window > 0 and time[-1] - record_end >= window - 1e-7:
-        start = time[-1] - window
-        mask = time > start
-        tail_time = np.concatenate(([start], time[mask]))
-        tail_drift = np.vstack(([np.interp(start, time, drift[:, i]) for i in range(len(heights))], drift[mask]))
-        # 先对末段位移角做时间加权平均，再取绝对值；兼容自适应子步。
-        residual = np.abs(np.trapezoid(tail_drift, tail_time, axis=0) / window)
+    # 自由振动结束时的最后一个值；保留带符号的 final_drift 供检查方向。
+    residual = np.abs(drift[-1])
     with (case_dir / "drift_summary.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
-        writer.writerow(["story", "max_abs_drift", "residual_mean_drift", "final_drift"])
+        writer.writerow(["story", "max_abs_drift", "residual_drift", "final_drift"])
         for i in range(len(heights)):
             writer.writerow([i + 1, np.max(np.abs(drift[:, i])), residual[i], drift[-1, i]])
     np.savetxt(case_dir / "story_drift.csv", np.column_stack((time, drift)), delimiter=",",

@@ -1,4 +1,4 @@
-"""Plot the absolute mean residual interstory drift after free vibration."""
+"""Plot the absolute final interstory drift after free vibration."""
 from pathlib import Path
 import sys
 
@@ -13,11 +13,11 @@ from results import table
 def plot_res_drift(case_dir: Path) -> None:
     rows = table(case_dir, "drift_summary.csv")
     story = [int(row["story"]) for row in rows]
-    drift = [100 * abs(float(row["residual_mean_drift"])) for row in rows]
+    drift = [100 * abs(float(row["final_drift"])) for row in rows]
     fig, ax = plt.subplots(figsize=(5, 6))
     ax.plot(drift, story, "o-", color="firebrick")
     ax.axvline(0, color="gray", linewidth=0.8)
-    ax.set(xlabel="Absolute mean residual interstory drift (%)", ylabel="Story", yticks=story,
+    ax.set(xlabel="Absolute residual interstory drift (%)", ylabel="Story", yticks=story,
            title=f"{case_dir.parent.name.upper()} | {case_dir.name}")
     ax.set_xlim(left=0)
     ax.xaxis.set_major_formatter(FormatStrFormatter("%.2f"))
