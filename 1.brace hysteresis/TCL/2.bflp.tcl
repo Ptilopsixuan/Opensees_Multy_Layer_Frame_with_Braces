@@ -33,7 +33,7 @@ uniaxialMaterial ElasticPPGap 30018 [expr {$Es * 10000.0}] [expr {-$fuS * 10000.
 uniaxialMaterial Parallel 30019 30017 30018
 
 uniaxialMaterial ElasticPPGap 30020 [expr {$Es * 10000.0}] [expr {$fuS * 10000.0}] 0.0
-set sprStrains [list [expr {-0.1}] [expr {-0.00004}] 0.0]
+set sprStrains [list [expr {-0.1}] [expr {-0.004}] 0.0]
 set sprStresses [list [expr {-$FSpr / $yieldArea}] [expr {-$Fpre / $yieldArea}] 0.0]
 uniaxialMaterial ElasticMultiLinear 30021 -strain {*}$sprStrains -stress {*}$sprStresses
 uniaxialMaterial Parallel 30022 30021 30020

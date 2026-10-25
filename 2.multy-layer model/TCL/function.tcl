@@ -124,9 +124,11 @@ proc validateParameters {} {
     foreach name {analysisTimeStep gravityTestTolerance testTolerance minAnalysisDt} {
         if {[set ::$name] <= 0} {error "$name must be positive"}
     }
-    if {$::braceType eq "bflp" && $::bflp(stopMaterial) ne "ElasticPPGap"} {
-        error "BFLP now follows the single-story Tcl exactly; use --braces bflp2 for the legacy Python definition"
+    foreach name {maxSubdivisions warningMaxSubdivisions stepRecoverySteps} {
+        set value [set ::$name]
+        if {![string is integer -strict $value] || $value < 0} {error "$name must be a non-negative integer"}
     }
+    if {$::stepRecoverySteps < 1} {error "stepRecoverySteps must be at least 1"}
 }
 
 # Keep the two modal states in separate files. Negative values remain a failure.
@@ -164,26 +166,120 @@ proc writeBraceState {path tags} {
     close $channel
 }
 
-# Retry the failed interval, then bisect if needed. Committed half-steps remain
-# in the domain; each successful call reaches exactly its requested end time.
-proc transientStep {dt depth} {
-    global testTolerance maxIterations maxSubdivisions minAnalysisDt
-    test NormDispIncr $testTolerance $maxIterations 0
-    algorithm KrylovNewton
-    set ok [analyze 1 $dt]
-    if {$ok != 0} {
-        algorithm KrylovNewton -maxDim 4
-        set ok [analyze 1 $dt]
+# logFile captures native material diagnostics even when analyze returns 0.
+# Read only new lines after each attempt; seeking clears Tcl's cached EOF.
+proc transientWarnings {} {
+    global transientControl
+    set reader $transientControl(reader)
+    seek $reader [tell $reader] start
+    set count 0
+    while {[gets $reader line] >= 0} {
+        if {[regexp -nocase {R is negative in ReinforcingSteel::SetMP\(\)|ReinforcingSteel::SetMP\(\) - did not converge|Stuck in infinite loop.*ReinforcingSteel::SetMP\(\)|bad (stress|tangent|trial strain)|Large trial compressive strain} $line]} {
+            incr count
+        }
     }
-    if {$ok != 0} {
-        # Retain the earlier line-search retry for abrupt brace transitions.
-        algorithm NewtonLineSearch
-        set ok [analyze 1 $dt]
+    return $count
+}
+
+proc startTransientStepping {maxDt outputDir solverLog} {
+    global transientControl warningMaxSubdivisions minAnalysisDt
+    array set transientControl [list maxDt $maxDt nextDt $maxDt cleanSteps 0 \
+        failedAttempts 0 warningSteps 0 warningCount 0 reductions 0 recoveries 0 minDt ""]
+    set transientControl(warningFloor) [expr {max($minAnalysisDt,$maxDt/pow(2.0,$warningMaxSubdivisions))}]
+    set transientControl(reader) [open $solverLog r]
+    seek $transientControl(reader) 0 end
+    set transientControl(events) [open [file join $outputDir adaptive_steps.csv] w]
+    csvRow $transientControl(events) {time_s event attempted_dt_s next_dt_s algorithm return_code material_warning_count}
+    flush $transientControl(events)
+}
+
+proc transientEvent {event dt nextDt strategy code warnings} {
+    global transientControl
+    csvRow $transientControl(events) [list [getTime] $event $dt $nextDt [join $strategy " "] $code $warnings]
+    flush $transientControl(events)
+    if {$event in {halve material_warning recover}} {
+        puts "Adaptive step: t=[format %.6g [getTime]] s, $event, dt=[format %.6g $dt] -> [format %.6g $nextDt] s"
     }
-    if {$ok == 0} {return 0}
-    if {$depth >= $maxSubdivisions || $dt/2.0 < $minAnalysisDt} {return $ok}
-    set half [expr {$dt/2.0}]
-    set ok [transientStep $half [expr {$depth+1}]]
-    if {$ok != 0} {return $ok}
-    return [transientStep $half [expr {$depth+1}]]
+}
+
+# Advance ONE accepted step, which may be shorter than requested. Failed
+# attempts are reverted by OpenSees before retrying. The caller uses getTime
+# to finish the remaining duration and checks drift after every accepted step.
+# A warning in an already committed step reduces the NEXT step, without
+# pretending that setTime can undo material history or recorder output.
+proc transientStep {dt} {
+    global testTolerance maxIterations maxSubdivisions minAnalysisDt stepRecoverySteps transientControl
+    set hadFailure 0
+    set warnings 0
+    for {set depth 0} {1} {incr depth} {
+        test NormDispIncr $testTolerance $maxIterations 0
+        foreach strategy {{KrylovNewton} {KrylovNewton -maxDim 4} {NewtonLineSearch}} {
+            algorithm {*}$strategy
+            set ok [analyze 1 $dt]
+            set attemptWarnings [transientWarnings]
+            incr warnings $attemptWarnings
+            incr transientControl(warningCount) $attemptWarnings
+            if {$ok == 0} {break}
+            set hadFailure 1
+            set transientControl(cleanSteps) 0
+            incr transientControl(failedAttempts)
+            transientEvent retry $dt $dt $strategy $ok $attemptWarnings
+        }
+        if {$ok == 0} {break}
+        set half [expr {$dt/2.0}]
+        if {$depth >= $maxSubdivisions || $half < $minAnalysisDt} {
+            transientEvent failed $dt $dt $strategy $ok $warnings
+            return $ok
+        }
+        incr transientControl(reductions)
+        transientEvent halve $dt $half $strategy $ok $warnings
+        set dt $half
+    }
+    if {$transientControl(minDt) eq "" || $dt < $transientControl(minDt)} {set transientControl(minDt) $dt}
+    set nextDt $dt
+    if {$warnings > 0} {
+        incr transientControl(warningSteps)
+        set transientControl(cleanSteps) 0
+        # Warning-only cuts have their own floor: persistent diagnostics must
+        # not drive an otherwise convergent run to billions of tiny steps.
+        set nextDt [expr {min($dt,max($transientControl(warningFloor),$dt/2.0))}]
+        if {$nextDt < $dt} {
+            incr transientControl(reductions)
+            transientEvent material_warning $dt $nextDt $strategy 0 $warnings
+        } else {
+            transientEvent warning_at_floor $dt $nextDt $strategy 0 $warnings
+        }
+    } elseif {$hadFailure} {
+        set transientControl(cleanSteps) 0
+    } else {
+        incr transientControl(cleanSteps)
+        if {$transientControl(cleanSteps) >= $stepRecoverySteps} {
+            set nextDt [expr {min($transientControl(maxDt),2.0*$dt)}]
+            set transientControl(cleanSteps) 0
+            if {$nextDt > $dt} {
+                incr transientControl(recoveries)
+                transientEvent recover $dt $nextDt $strategy 0 0
+            }
+        }
+    }
+    set transientControl(nextDt) $nextDt
+    return 0
+}
+
+proc finishTransientStepping {statusFile} {
+    global transientControl
+    if {![info exists transientControl(reader)]} {return}
+    foreach {key field} {
+        adaptive_min_dt_s minDt
+        adaptive_failed_attempts failedAttempts
+        adaptive_warning_steps warningSteps
+        adaptive_material_warning_count warningCount
+        adaptive_step_reductions reductions
+        adaptive_step_recoveries recoveries
+    } {
+        csvRow $statusFile [list $key $transientControl($field)]
+    }
+    close $transientControl(reader)
+    close $transientControl(events)
+    unset transientControl
 }

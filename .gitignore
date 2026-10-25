@@ -4,3 +4,4 @@ XBbrace
 test.tcl
 ignore
 examples
+__pycache__

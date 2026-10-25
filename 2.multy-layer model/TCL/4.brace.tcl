@@ -14,8 +14,8 @@ for {set story 1} {$story <= $layer} {incr story} {
     set Fy [lindex $braceYieldForces $i]
     set props [tubeProps [lindex $rigidBraceShapes $i]]
     set connections [list [list 10 [expr {$n+1}] [expr {$n+9}] [expr {$n+10}] [lindex $floorRightNodes $i] A]]
-    if {$braceType in {bflp bflp2}} {
-        # Both trusses run from bottom to top, keeping tensile force positive.
+    if {$braceType eq "bflp"} {
+        # 两根 truss 均从下端指向上端，使拉力为正。
         lappend connections [list 13 [expr {$n+4}] [expr {$n+12}] [expr {$n+11}] [lindex $floorLeftNodes $i] B]
     }
     foreach connection $connections {

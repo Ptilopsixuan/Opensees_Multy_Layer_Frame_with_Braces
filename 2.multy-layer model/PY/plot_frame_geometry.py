@@ -205,7 +205,7 @@ def plot_geometry(nodes: dict[int, Node], elements: dict[int, Element], brace: s
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--brace", choices=["brb", "csc", "tsc", "lpsc", "bflp", "bflp2"], default="brb")
+    parser.add_argument("--brace", choices=["brb", "csc", "tsc", "lpsc", "bflp"], default="brb")
     parser.add_argument("--numbering", type=Path, help="指定 numbering.csv；默认查找对应支撑的已有输出")
     parser.add_argument("--output", type=Path, help="输出文件名前缀，默认 figures/frame_支撑类型")
     parser.add_argument("--font-size", type=float, default=8, help="编号字号，默认 8")

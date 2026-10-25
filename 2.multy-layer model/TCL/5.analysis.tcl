@@ -11,6 +11,8 @@ if {[llength $argv] < 8 || [llength $argv] > 10} {
 }
 lassign $argv braceType accelFile waveDt groundScale analysisDt motionPoints outputDir buildOnly
 file mkdir $outputDir
+set solverLog [file join $outputDir solver_messages.log]
+logFile $solverLog
 set statusFile [open [file join $outputDir status.csv] w]
 csvRow $statusFile {key value}
 csvRow $statusFile {status running}
@@ -20,13 +22,14 @@ csvRow $numberingFile {category tag owner role details}
 array set usedTags {}
 
 set failed [catch {
-    if {$braceType ni {brb csc tsc lpsc bflp bflp2}} {error "Unknown brace type: $braceType"}
+    if {$braceType ni {brb csc tsc lpsc bflp}} {error "Unknown brace type: $braceType"}
     if {[llength $argv] == 10 && [lindex $argv 9] ne ""} {source [lindex $argv 9]}
     if {[llength $argv] >= 9 && [lindex $argv 8] >= 0} {set freeVibrationTime [lindex $argv 8]}
     # A negative analysisDt asks for the central parameter-file default.
     if {$analysisDt < 0} {set analysisDt $analysisTimeStep}
     if {$waveDt <= 0 || $analysisDt <= 0 || $groundScale < 0 || $motionPoints < 2} {error "Invalid ground-motion arguments"}
     validateParameters
+    if {$minAnalysisDt > $analysisDt} {error "minAnalysisDt must not exceed analysisDt"}
     csvRow $statusFile [list analysis_dt_s $analysisDt]
     csvRow $statusFile [list gravity_acceleration_mm_s2 $g]
     csvRow $statusFile {constraint_handler Plain}
@@ -37,9 +40,6 @@ set failed [catch {
     if {$braceType eq "bflp"} {
         csvRow $statusFile {bflp_stop_material ElasticPPGap}
         csvRow $statusFile {brace_material_source single_story_tcl}
-    } elseif {$braceType eq "bflp2"} {
-        csvRow $statusFile {bflp_stop_material ElasticMultiLinear}
-        csvRow $statusFile {brace_material_source legacy_python}
     }
     wipe
     model BasicBuilder -ndm 3 -ndf 6
@@ -57,9 +57,6 @@ set failed [catch {
     }
     close $floorsFile
 
-    # MATLAB BuildModel reports modes before applying gravity.
-    # equalDOF 已改为共同主节点，且没有与 fix 重复的耦合自由度。
-    # Plain 可直接处理这些等位移约束，并兼容当前 3.0 程序的 modalDamping。
     constraints Plain
     numberer RCM
     system BandGeneral
@@ -116,7 +113,7 @@ set failed [catch {
     system BandGeneral
     set eigenvalues [eigen -genBandArpack $modes]
     csvRow $statusFile [list eigenvalue_gravity_1 [lindex $eigenvalues 0]]
-    if {$braceType in {bflp bflp2}} {
+    if {$braceType eq "bflp"} {
         writeBraceState [file join $outputDir gravity_brace_state.csv] $braceTags
     }
     writePeriods [file join $outputDir periods.csv] $eigenvalues
@@ -155,14 +152,17 @@ set failed [catch {
         test NormDispIncr $testTolerance $maxIterations 0
         algorithm KrylovNewton
         analysis Transient
+        startTransientStepping $analysisDt $outputDir $solverLog
+        csvRow $statusFile [list adaptive_warning_floor_dt_s $transientControl(warningFloor)]
+        csvRow $statusFile [list adaptive_recovery_steps $stepRecoverySteps]
         set recordEnd [expr {($motionPoints-1)*$waveDt}]
         set targetTime [expr {$recordEnd+$freeVibrationTime}]
         csvRow $statusFile [list record_end_s $recordEnd]
         csvRow $statusFile [list target_time_s $targetTime]
         set nextProgress 10.0
         while {[getTime] < $targetTime-1.0e-9} {
-            set dt [expr {min($analysisDt,$targetTime-[getTime])}]
-            if {[transientStep $dt 0] != 0} {error "Transient analysis failed at t=[getTime] s"}
+            set dt [expr {min($transientControl(nextDt),$targetTime-[getTime])}]
+            if {[transientStep $dt] != 0} {error "Transient analysis failed at t=[getTime] s (requested dt=$dt s); see adaptive_steps.csv"}
             set previous 0.0
             for {set i 0} {$i < $layer} {incr i} {
                 set current [nodeDisp [lindex $floorLeftNodes $i] 1]
@@ -180,6 +180,7 @@ set failed [catch {
         remove recorders
     }
 } message options]
+finishTransientStepping $statusFile
 if {$failed} {
     csvRow $statusFile {status failed}
     csvRow $statusFile [list message $message]

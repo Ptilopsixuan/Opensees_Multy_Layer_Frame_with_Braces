@@ -25,7 +25,7 @@ proc make_bflp {Fy elementTag L h theta} {
     addMaterial $elementTag ElasticPPGap [expr {$mat+8}] [expr {$E*10000}] [expr {-$fu*10000}] 0.0
     addMaterial $elementTag Parallel [expr {$mat+9}] [expr {$mat+7}] [expr {$mat+8}]
     addMaterial $elementTag ElasticPPGap [expr {$mat+10}] [expr {$E*10000}] [expr {$fu*10000}] 0.0
-    set strains {-0.1 -0.00004 0}
+    set strains {-0.1 -0.004 0}
     set stresses [list [expr {-$bflp(FSpr)/$area}] [expr {-$bflp(Fpre)/$area}] 0]
     addMaterial $elementTag ElasticMultiLinear [expr {$mat+11}] -strain {*}$strains -stress {*}$stresses
     addMaterial $elementTag Parallel [expr {$mat+12}] [expr {$mat+11}] [expr {$mat+10}]

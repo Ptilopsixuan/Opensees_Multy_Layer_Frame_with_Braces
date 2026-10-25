@@ -38,7 +38,7 @@ for {set story 1} {$story <= $layer} {incr story} {
         lappend coordinates [list 47 $beamRigid $zTop roof-left-duplicate]
         lappend coordinates [list 48 [expr {$Width - $beamRigid}] $zTop roof-right-duplicate]
     }
-    if {$braceType in {bflp bflp2}} {
+    if {$braceType eq "bflp"} {
         lappend coordinates [list 11 $dx [expr {$zTop - $dz}] brace-B-upper]
         lappend coordinates [list 12 [expr {$Width - $dx}] [expr {$cumZ + $dz}] brace-B-lower]
     }

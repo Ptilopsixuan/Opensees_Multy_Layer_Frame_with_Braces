@@ -14,7 +14,7 @@ import numpy as np
 
 MODEL_DIR = Path(__file__).resolve().parents[1]
 ROOT = MODEL_DIR.parent
-BRACE_TYPES = ["brb", "csc", "tsc", "lpsc", "bflp", "bflp2"]
+BRACE_TYPES = ["brb", "csc", "tsc", "lpsc", "bflp"]
 
 
 def read_motion(path: Path, plain_dt: float | None = None) -> tuple[np.ndarray, float]:
