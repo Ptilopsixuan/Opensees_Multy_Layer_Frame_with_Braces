@@ -3,6 +3,7 @@ source [file join [file dirname [file normalize [info script]]] "1.frame.tcl"]
 set lambdaF [expr {30000.0 / $targetYieldForce}]
 set CkRS 3.0
 set dFT 3
+set deltaSC 0.025
 
 set fyS 212.0
 set fuS 438.0
@@ -54,7 +55,7 @@ uniaxialMaterial Parallel 30019 30017 30018
 
 uniaxialMaterial ElasticPPGap 30020 [expr {$Es * 10000.0}] [expr {$fuS * 10000.0}] 0.0
 set sprStrains [list [expr {-$ecomp}] [expr {-$eopen}] 0.0]
-set sprStresses [list [expr {-$FSpr / $yieldArea}] [expr {-$Fpre / $yieldArea}] 0.0]
+set sprStresses [list [expr {-$FuSpr / $yieldArea}] [expr {-$Fpre / $yieldArea}] 0.0]
 uniaxialMaterial ElasticMultiLinear 30021 -strain {*}$sprStrains -stress {*}$sprStresses
 uniaxialMaterial Parallel 30022 30021 30020
 uniaxialMaterial ElasticPPGap 30023 [expr {$Es * 10000.0}] [expr {-$fuS * 10000.0}] [expr {-$ecomp}]

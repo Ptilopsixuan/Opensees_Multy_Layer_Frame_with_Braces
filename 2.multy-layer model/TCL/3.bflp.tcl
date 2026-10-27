@@ -12,6 +12,23 @@ proc make_bflp {Fy elementTag L h theta} {
     set effectiveE [expr {$E/$SRatio}]
     set reserve [expr {$eu*$L*$SRatio}]
 
+    # Disc-spring stack and sleeve follow the single-story BFLP method.
+    set Fpre $bflp(Fpre)
+    set dSprEffOne [expr {$bflp(dSprAllOne)-$bflp(dSprPreOne)}]
+    if {$dSprEffOne <= 0 || $bflp(hSprOne) <= $bflp(dSprPreOne) || $Fpre <= 0 || $bflp(FuSpr) <= $Fpre} {
+        error "BFLP $elementTag: invalid disc-spring parameters"
+    }
+    set N [expr {int(ceil($bflp(deltaSC)*$h*cos($theta)/$dSprEffOne))}]
+    if {$N < 1} {error "BFLP $elementTag: spring count must be positive"}
+    set dSprEff [expr {$dSprEffOne*$N}]
+    set Lsleeve [expr {($bflp(hSprOne)-$bflp(dSprPreOne))*$N}]
+    set Asleeve [expr {$Fy/$bflp(fysleeve)}]
+    set ksleeve [expr {$bflp(Esleeve)*$Asleeve/$Lsleeve}]
+    set Dopen [expr {$Fpre/$ksleeve}]
+    set eopen [expr {$Dopen/$L}]
+    set ecomp [expr {($Dopen+$dSprEff)/$L}]
+
+    # Energy-dissipating branch: ratchet and reinforcing steel in series.
     addMaterial $elementTag Ratchet [expr {$mat+1}] [expr {$bflp(CkRS)*$effectiveE}] [expr {$bflp(dFT)/$L}]
     addMaterial $elementTag Elastic [expr {$mat+2}] [expr {$E/10000.0}]
     addMaterial $elementTag Parallel [expr {$mat+3}] [expr {$mat+1}] [expr {$mat+2}]
@@ -21,11 +38,17 @@ proc make_bflp {Fy elementTag L h theta} {
     addMaterial $elementTag Series [expr {$mat+7}] [expr {$mat+5}] [expr {$mat+6}]
     addMaterial $elementTag ElasticPPGap [expr {$mat+8}] [expr {$E*10000}] [expr {-$fu*10000}] 0.0
     addMaterial $elementTag Parallel [expr {$mat+9}] [expr {$mat+7}] [expr {$mat+8}]
+
+    # Spring branch: sleeve opening followed by disc-spring compression.
     addMaterial $elementTag ElasticPPGap [expr {$mat+10}] [expr {$E*10000}] [expr {$fu*10000}] 0.0
-    set strains {-0.1 -0.004 0}
-    set stresses [list [expr {-$bflp(FSpr)/$area}] [expr {-$bflp(Fpre)/$area}] 0]
+    set strains [list [expr {-$ecomp}] [expr {-$eopen}] 0.0]
+    set stresses [list [expr {-$bflp(FuSpr)/$area}] [expr {-$Fpre/$area}] 0.0]
     addMaterial $elementTag ElasticMultiLinear [expr {$mat+11}] -strain {*}$strains -stress {*}$stresses
     addMaterial $elementTag Parallel [expr {$mat+12}] [expr {$mat+11}] [expr {$mat+10}]
-    addMaterial $elementTag Series $mat [expr {$mat+9}] [expr {$mat+12}]
+
+    # Compression stop engages once the disc-spring stack is compacted.
+    addMaterial $elementTag ElasticPPGap [expr {$mat+13}] [expr {$E*10000}] [expr {-$fu*10000}] [expr {-$ecomp}]
+    addMaterial $elementTag Parallel [expr {$mat+14}] [expr {$mat+12}] [expr {$mat+13}]
+    addMaterial $elementTag Series $mat [expr {$mat+9}] [expr {$mat+14}]
     return [list $area $mat]
 }

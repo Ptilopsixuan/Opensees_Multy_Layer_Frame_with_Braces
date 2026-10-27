@@ -1,2 +1,5 @@
 & C:\Users\Ptilopsis\miniconda3\python.exe "C:/Users/Ptilopsis/Desktop/frame/2.multy-layer model/PY/run.py" --braces brb csc tsc lpsc
-& C:\Users\Ptilopsis\miniconda3\python.exe "C:/Users/Ptilopsis/Desktop/frame/2.multy-layer model/PY/plot_frame_geometry.py" --brace brb bflp
+& C:\Users\Ptilopsis\miniconda3\python.exe "C:/Users/Ptilopsis/Desktop/frame/2.multy-layer model/PY/plot_frame_geometry.py" --brace brb
+& C:\Users\Ptilopsis\miniconda3\python.exe "C:/Users/Ptilopsis/Desktop/frame/2.multy-layer model/PY/plot_frame_geometry.py" --brace bflp
+& C:\Users\Ptilopsis\miniconda3\python.exe "c:/Users/Ptilopsis/Desktop/frame/2.multy-layer model/PY/plot_results_comparison.py"
+& C:\Users\Ptilopsis\miniconda3\python.exe "c:/Users/Ptilopsis/Desktop/frame/2.multy-layer model/PY/plot_wave_time_history.py"
