@@ -133,7 +133,7 @@ set failed [catch {
         csvRow $statusFile [list modal_damping_ratio $dampingRatio]
         csvRow $statusFile [list modal_damping_modes $modes]
         csvRow $statusFile [list free_vibration_time_s $freeVibrationTime]
-        csvRow $statusFile {residual_method final_value}
+        csvRow $statusFile {residual_method free_vibration_extrema_midpoint}
 
         set recorderTag [recorder Node -file [file join $outputDir floor_disp.out] -precision 12 -time -node {*}$floorLeftNodes -dof 1 disp]
         logTag recorder $recorderTag 0 floor-displacement "nodes=$floorLeftNodes dof=1; mm; includes gravity state"

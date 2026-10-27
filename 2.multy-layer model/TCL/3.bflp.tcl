@@ -1,6 +1,3 @@
-# 严格对应 1.brace hysteresis/TCL/2.bflp.tcl。
-# 只将固定材料号改为 elementTag*100 及其偏移；不调用单层框架文件。
-# Fy 是每根支撑的目标屈服力，L 是该 truss 的初始净长。
 proc make_bflp {Fy elementTag L h theta} {
     global bflp
     set mat [expr {$elementTag*100}]

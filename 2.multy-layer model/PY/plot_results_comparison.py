@@ -17,7 +17,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from results import brace_lateral_history, drift_history, roof_displacement_history, table
+from results import (RESIDUAL_METHOD, brace_lateral_history, drift_history, residual_drift,
+                     roof_displacement_history, table)
 
 
 MODEL_DIR = Path(__file__).resolve().parents[1]
@@ -33,6 +34,7 @@ class Case:
     time: np.ndarray
     drift: np.ndarray
     heights: np.ndarray
+    residual: np.ndarray
     roof: np.ndarray
     brace_displacement: np.ndarray
     brace_force: np.ndarray
@@ -95,7 +97,8 @@ def load_case(path: Path, brace: str, story: int = 1) -> Case:
     json.dumps(condition, allow_nan=False)
     _, roof = roof_displacement_history(path)
     _, displacement, force = brace_lateral_history(path, story)
-    return Case(brace, path, condition, time, drift, heights, roof, displacement, force)
+    residual = residual_drift(time, drift, record_end)
+    return Case(brace, path, condition, time, drift, heights, residual, roof, displacement, force)
 
 
 def collect_cases(input_root: Path, braces: list[str], names: list[str] | None, story: int) -> tuple[dict, list[str]]:
@@ -135,8 +138,7 @@ def plot_comparison(cases: list[Case], output: Path, story: int = 1) -> None:
     for residual in (False, True):
         fig, ax = plt.subplots(figsize=(6, 6), constrained_layout=True)
         for case in cases:
-            # Use the final signed response, never the old tail-average summary column.
-            value = np.abs(case.drift[-1]) if residual else np.max(np.abs(case.drift), axis=0)
+            value = np.abs(case.residual) if residual else np.max(np.abs(case.drift), axis=0)
             ax.plot(value * 100, stories, "o-", color=COLORS[case.brace], label=case.brace.upper(),
                     linewidth=1.2, markersize=4)
         ax.set(xlabel="Absolute residual interstory drift (%)" if residual else "Peak interstory drift (%)",
@@ -171,16 +173,16 @@ def plot_comparison(cases: list[Case], output: Path, story: int = 1) -> None:
 
     with (output / "comparison_summary.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
-        writer.writerow(["brace", "story", "max_abs_drift", "residual_drift", "final_drift"])
+        writer.writerow(["brace", "story", "max_abs_drift", "residual_drift", "signed_residual_drift", "final_drift"])
         for case in cases:
             for i in range(len(case.heights)):
                 writer.writerow([case.brace, i + 1, np.max(np.abs(case.drift[:, i])),
-                                 abs(case.drift[-1, i]), case.drift[-1, i]])
+                                 abs(case.residual[i]), case.residual[i], case.drift[-1, i]])
     manifest = {
         "condition": condition,
         "hysteresis_story": story,
         "hysteresis_coordinates": "story displacement (mm), sum of projected brace forces (N)",
-        "residual_method": "absolute final value",
+        "residual_method": RESIDUAL_METHOD,
         "cases": {case.brace: str(case.path.resolve()) for case in cases},
     }
     (output / "comparison_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")

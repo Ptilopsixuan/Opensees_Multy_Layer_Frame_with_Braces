@@ -7,6 +7,9 @@ from pathlib import Path
 import numpy as np
 
 
+RESIDUAL_METHOD = "free_vibration_extrema_midpoint"
+
+
 def table(case_dir: Path, filename: str) -> list[dict[str, str]]:
     with (case_dir / filename).open(encoding="utf-8", newline="") as stream:
         return list(csv.DictReader(stream))
@@ -36,6 +39,17 @@ def drift_history(case_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     displacement = data[:, 1:] - data[0, 1:]
     story_displacement = np.diff(displacement, axis=1, prepend=0.0)
     return data[:, 0], story_displacement / heights, heights
+
+
+def residual_drift(time: np.ndarray, drift: np.ndarray, record_end: float) -> np.ndarray:
+    """Signed midpoint of each story's extrema over the entire free vibration."""
+    if not np.isfinite(record_end) or record_end < time[0] or record_end > time[-1] + 1e-7:
+        raise ValueError("Ground-motion end is outside the response history")
+    start = min(record_end, time[-1])
+    # An adaptive step can straddle the start; include its interpolated boundary value.
+    boundary = np.array([np.interp(start, time, drift[:, i]) for i in range(drift.shape[1])])
+    free_drift = np.vstack((boundary, drift[time > start]))
+    return (np.max(free_drift, axis=0) + np.min(free_drift, axis=0)) / 2
 
 
 def brace_lateral_history(case_dir: Path, story: int = 1) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -78,12 +92,13 @@ def summarize(case_dir: Path) -> None:
         raise ValueError("Cannot summarize an incomplete analysis")
     if not np.isclose(time[-1], float(status["target_time_s"]), atol=1e-7, rtol=0):
         raise ValueError("Response history does not reach the requested end time")
-    # 自由振动结束时的最后一个值；保留带符号的 final_drift 供检查方向。
-    residual = np.abs(drift[-1])
+    # 先取整个自由振动段的最大值与最小值的平均，再取绝对值绘图。
+    signed_residual = residual_drift(time, drift, float(status["record_end_s"]))
     with (case_dir / "drift_summary.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
-        writer.writerow(["story", "max_abs_drift", "residual_drift", "final_drift"])
+        writer.writerow(["story", "max_abs_drift", "residual_drift", "signed_residual_drift", "final_drift"])
         for i in range(len(heights)):
-            writer.writerow([i + 1, np.max(np.abs(drift[:, i])), residual[i], drift[-1, i]])
+            writer.writerow([i + 1, np.max(np.abs(drift[:, i])), abs(signed_residual[i]),
+                             signed_residual[i], drift[-1, i]])
     np.savetxt(case_dir / "story_drift.csv", np.column_stack((time, drift)), delimiter=",",
                header="time_s," + ",".join(f"story_{i+1:02d}" for i in range(len(heights))), comments="")

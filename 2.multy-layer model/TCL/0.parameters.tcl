@@ -9,37 +9,46 @@ set rigidBrace {450 450 450 400 400 400 350 350 350}
 set rigidStiffnessFactor 10.0
 
 # H sections: {depth flangeWidth flangeThickness webThickness}, in mm.
-# Frame dimensions follow .old/Model_Generator_v2_commented_CN.m.
+# User-specified HN/HW schedule, ordered from story 1 to story 9.
+# Full h x b x tw x tf dimensions: Ma Steel H-section specification list.
+# https://mfs.mysteelcdn.com/group1/M00/71/32/rBL64GhcvqWASfMQAAGbUCWKtMw539.pdf
+# Braced-bay columns: HW458x417 (1-2), HW428x407 (3-4),
+# HW400x400 (5-6), HW350x350 (7-9).
 set columnShapes {
-    {386 399 33.3 21.1} {386 399 33.3 21.1} {381 396 30.2 18.9}
-    {381 396 30.2 18.9} {373 373 26.2 16.4} {373 373 26.2 16.4}
-    {373 373 26.2 16.4} {373 373 26.2 16.4} {373 373 26.2 16.4}
+    {458 417 50 30} {458 417 50 30} {428 407 35 20}
+    {428 407 35 20} {400 400 21 13} {400 400 21 13}
+    {350 350 19 12} {350 350 19 12} {350 350 19 12}
 }
+# Braced-bay beams: HN400x200 (1-2), HN400x150 (3-8), HN350x175 (9).
 set beamShapes {
-    {406 178 12.8 7.7} {404 178 10.9 7.5} {404 178 10.9 7.5}
-    {404 178 10.9 7.5} {404 178 10.9 7.5} {404 178 10.9 7.5}
-    {404 178 10.9 7.5} {404 178 10.9 7.5} {404 140 11.2 7.0}
+    {400 200 13 8} {400 200 13 8} {400 150 13 8}
+    {400 150 13 8} {400 150 13 8} {400 150 13 8}
+    {400 150 13 8} {400 150 13 8} {350 175 11 7}
 }
+# Gravity-bay columns: HW428x407 (1-2), HW414x405 (3-4),
+# HW350x350 (5-6), HW300x300 (7-9).
 set gravityColumnShapes {
-    {386 399 33.3 21.1} {386 399 33.3 21.1} {381 396 30.2 18.9}
-    {381 396 30.2 18.9} {363 371 21.8 13.3} {363 371 21.8 13.3}
-    {363 371 21.8 13.3} {363 371 21.8 13.3} {353 254 16.4 9.5}
+    {428 407 35 20} {428 407 35 20} {414 405 28 18}
+    {414 405 28 18} {350 350 19 12} {350 350 19 12}
+    {300 300 15 10} {300 300 15 10} {300 300 15 10}
 }
-set gravityColumnMultiplier 7.0
+set gravityColumnMultiplier 1.0;# 7.0
+# Gravity-bay beams: HN350x175 (1-8), HN300x150 (9).
 set gravityBeamShapes {
-    {399 140 8.8 6.4} {399 140 8.8 6.4} {399 140 8.8 6.4}
-    {399 140 8.8 6.4} {399 140 8.8 6.4} {399 140 8.8 6.4}
-    {399 140 8.8 6.4} {399 140 8.8 6.4} {348 127 8.5 5.8}
+    {350 175 11 7} {350 175 11 7} {350 175 11 7}
+    {350 175 11 7} {350 175 11 7} {350 175 11 7}
+    {350 175 11 7} {350 175 11 7} {300 150 9 6.5}
 }
-set gravityBeamMultiplier 6.5
+set gravityBeamMultiplier 1.0;# 6.5
 # Square tubes at brace ends: {outerWidth thickness}.
 set rigidBraceShapes {
-    {228.6 14.8} {228.6 14.8} {228.6 14.8} {203.2 14.8} {203.2 14.8}
-    {203.2 14.8} {177.8 11.8} {177.8 11.8} {177.8 11.8}
+    {300.0 15.0} {300.0 15.0} {300.0 15.0}
+    {300.0 15.0} {300.0 15.0} {300.0 15.0}
+    {300.0 15.0} {300.0 15.0} {300.0 15.0}
 }
 # Yield force of EACH truss, not the sum of two BFLP trusses (N).
-# Design-force distribution from Run_v4 (DistriFlag=1); edit before research runs.
-set braceYieldForces {1274000 1072000 1053000 1015000 950000 852000 715000 532000 296000}
+# User-specified Fy (kN), stories 1-9: 650 540 522 497 462 418 361 289 192.
+set braceYieldForces {650000 540000 522000 497000 462000 418000 361000 289000 192000}
 
 set frameE 200000.0
 set frameG 79000.0
@@ -76,7 +85,7 @@ array set brb {fy 288.0 E 208000.0 b 0.005 R0 20 CR1 0.925 CR2 0.15 a1 0.05 a2 1
 array set csc {fy 288.0 E 208000.0 k1Factor 3.0 fuPT 1945.0 EPT 99000.0 driftAtFuse 0.02 lambdaF 0.03 lambdaD 1.15 PTRatio 0.75}
 array set tsc {fy 288.0 E 208000.0 k1Factor 3.0 fuPT 1945.0 EPT 99000.0 driftAtFracture 0.045 lambdaF 0.03 PTRatio 0.75}
 array set lpsc {Fpre 30000.0 deltaSC 0.025 CkRS 3.0 dFT 3.0 fyS 212.0 fuS 438.0 E 197000.0 hS 0.011 euS 0.4 fyPT 785.0 EPT 206000.0 PTRatio 0.75 FuSpr 64000.0 dSprPreOne 1.44 dSprAllOne 3.6}
-array set bflp {Fpre 80000.0 CkRS 1.0 dFT 3.0 fyS 212.0 fuS 438.0 E 197000.0 hS 0.011 euS 0.4 FSpr 500000.0}
+array set bflp {Fpre 80000.0 CkRS 3.0 dFT 3.0 fyS 212.0 fuS 438.0 E 197000.0 hS 0.011 euS 0.4 FSpr 500000.0}
 
 set g 9816.0
 set dampingRatio 0.03
@@ -94,6 +103,6 @@ set maxSubdivisions 28
 # 不收敛仍可继续二分，直到 minAnalysisDt / maxSubdivisions 限制。
 set stepRecoverySteps 8
 set warningMaxSubdivisions 4
-# 地震动结束后自由振动 10 秒，残余响应取最终时刻值。
-set freeVibrationTime 10.0
+# 地震动结束后自由振动 10 秒，残余响应取该段最大值与最小值的平均。
+set freeVibrationTime 30.0
 set collapseDriftLimit 0.10
