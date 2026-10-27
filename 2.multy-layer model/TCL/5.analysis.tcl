@@ -73,14 +73,27 @@ set failed [catch {
             load [lindex $floorLeftNodes $i] 0 0 [expr {-$gravitySideLoad}] 0 0 0
             load [lindex $floorRightNodes $i] 0 0 [expr {-$gravitySideLoad}] 0 0 0
             load [lindex $floorGravityNodes $i] 0 0 [expr {-$gravityColumnLoad}] 0 0 0
-            set beamTag [expr {20108+100*$i}]
-            set span [expr {$Width-2*[lindex $rigidBeam $i]}]
+            set midpoint [expr {$Width/2.0}]
+            set halfSpan [expr {$midpoint-[lindex $rigidBeam $i]}]
             set positions [lindex $gravityBeamPointPositions $i]
             set pointLoad [expr {$gravityBeamTotalLoad/double([llength $positions])}]
             foreach x $positions {
-                set xi [expr {($x-[lindex $rigidBeam $i])/$span}]
-                eleLoad -ele $beamTag -type -beamPoint 0 [expr {-$pointLoad}] $xi
-                logTag load $beamTag [expr {$i+1}] gravity-beam-point "globalX=$x forceZ=[expr {-$pointLoad}] relativePosition=$xi"
+                if {abs($x-$midpoint) < 1.0e-9} {
+                    set middleNode [expr {10108+100*$i}]
+                    load $middleNode 0 0 [expr {-$pointLoad}] 0 0 0
+                    logTag load $middleNode [expr {$i+1}] gravity-beam-point "node=$middleNode globalX=$x forceZ=[expr {-$pointLoad}]"
+                } else {
+                    if {$x < $midpoint} {
+                        set beamTag [expr {20108+100*$i}]
+                        set startX [lindex $rigidBeam $i]
+                    } else {
+                        set beamTag [expr {20109+100*$i}]
+                        set startX $midpoint
+                    }
+                    set xi [expr {($x-$startX)/$halfSpan}]
+                    eleLoad -ele $beamTag -type -beamPoint 0 [expr {-$pointLoad}] $xi
+                    logTag load $beamTag [expr {$i+1}] gravity-beam-point "globalX=$x forceZ=[expr {-$pointLoad}] relativePosition=$xi"
+                }
             }
         }
     }

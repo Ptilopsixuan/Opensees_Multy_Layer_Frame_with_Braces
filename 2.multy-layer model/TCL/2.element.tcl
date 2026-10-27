@@ -31,16 +31,17 @@ for {set story 1} {$story <= $layer} {incr story} {
         }
     }
     set beamLeft [expr {$n+7}]
-    set beamRight [expr {$n+8}]
+    set beamRight [expr {$n+9}]
     if {$story == $layer} {
         set beamLeft [expr {$n+47}]
         set beamRight [expr {$n+48}]
         addSpring [expr {$e+47}] $story roof-left-spring [expr {$n+7}] $beamLeft $roofSpringEnvelope
-        addSpring [expr {$e+48}] $story roof-right-spring [expr {$n+8}] $beamRight $roofSpringEnvelope
+        addSpring [expr {$e+48}] $story roof-right-spring [expr {$n+9}] $beamRight $roofSpringEnvelope
     }
     addElasticMember [expr {$e+7}] $story beam-left-rigid $leftTop $beamLeft $bp 402 $rigidStiffnessFactor
     addFiberMember [expr {$e+8}] $story beam [expr {$n+7}] [expr {$n+8}] $beam $beamFy 402
-    addElasticMember [expr {$e+9}] $story beam-right-rigid $beamRight $rightTop $bp 402 $rigidStiffnessFactor
+    addFiberMember [expr {$e+9}] $story beam [expr {$n+8}] [expr {$n+9}] $beam $beamFy 402
+    addElasticMember [expr {$e+10}] $story beam-right-rigid $beamRight $rightTop $bp 402 $rigidStiffnessFactor
 
     if {$story == 1} {set gravityBottom 10149} else {set gravityBottom [expr {$n-50}]}
     addElasticMember [expr {$e+50}] $story gravity-column $gravityBottom [expr {$n+50}] \

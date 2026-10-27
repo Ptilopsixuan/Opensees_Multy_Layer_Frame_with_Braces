@@ -13,9 +13,9 @@ for {set story 1} {$story <= $layer} {incr story} {
     set L [expr {hypot($h,$Width)-2*[lindex $rigidBrace $i]}]
     set Fy [lindex $braceYieldForces $i]
     set props [tubeProps [lindex $rigidBraceShapes $i]]
-    set connections [list [list 10 [expr {$n+1}] [expr {$n+9}] [expr {$n+10}] [lindex $floorRightNodes $i] A]]
+    set connections [list [list 11 [expr {$n+1}] [expr {$n+10}] [expr {$n+11}] [lindex $floorRightNodes $i] A]]
     if {$braceType eq "bflp"} {
-        lappend connections [list 13 [expr {$n+4}] [expr {$n+12}] [expr {$n+11}] [lindex $floorLeftNodes $i] B]
+        lappend connections [list 14 [expr {$n+4}] [expr {$n+13}] [expr {$n+12}] [lindex $floorLeftNodes $i] B]
     }
     foreach connection $connections {
         lassign $connection first bottom lower upper top direction

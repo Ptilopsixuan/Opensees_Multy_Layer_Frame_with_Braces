@@ -23,9 +23,10 @@ for {set story 1} {$story <= $layer} {incr story} {
         [list 5 $Width [expr {$cumZ + $bottomRigid}] right-column-lower-end] \
         [list 6 $Width [expr {$zTop - $topRigid}] right-column-upper-end] \
         [list 7 $beamRigid $zTop beam-left] \
-        [list 8 [expr {$Width - $beamRigid}] $zTop beam-right] \
-        [list 9 $dx [expr {$cumZ + $dz}] brace-A-lower] \
-        [list 10 [expr {$Width - $dx}] [expr {$zTop - $dz}] brace-A-upper] \
+        [list 8 [expr {$Width / 2.0}] $zTop beam-middle] \
+        [list 9 [expr {$Width - $beamRigid}] $zTop beam-right] \
+        [list 10 $dx [expr {$cumZ + $dz}] brace-A-lower] \
+        [list 11 [expr {$Width - $dx}] [expr {$zTop - $dz}] brace-A-upper] \
         [list 50 [expr {2 * $Width}] $zTop gravity-column] \
         [list 51 [expr {1.5 * $Width}] $zTop gravity-beam-left-end] \
         [list 52 [expr {2 * $Width}] $zTop gravity-beam-left-joint] \
@@ -39,8 +40,8 @@ for {set story 1} {$story <= $layer} {incr story} {
         lappend coordinates [list 48 [expr {$Width - $beamRigid}] $zTop roof-right-duplicate]
     }
     if {$braceType eq "bflp"} {
-        lappend coordinates [list 11 $dx [expr {$zTop - $dz}] brace-B-upper]
-        lappend coordinates [list 12 [expr {$Width - $dx}] [expr {$cumZ + $dz}] brace-B-lower]
+        lappend coordinates [list 12 $dx [expr {$zTop - $dz}] brace-B-upper]
+        lappend coordinates [list 13 [expr {$Width - $dx}] [expr {$cumZ + $dz}] brace-B-lower]
     }
     foreach row $coordinates {
         lassign $row order x z role
@@ -73,18 +74,21 @@ for {set i 0} {$i < $layer} {incr i} {
     set n [expr {10000 + 100 * $story}]
     set left [lindex $floorLeftNodes $i]
     set right [lindex $floorRightNodes $i]
+    # Lateral restraint at the beam midpoint, as in BuildModel.tcl.
+    fix [expr {$n + 8}] 0 1 0 0 0 0
+    logTag fix [expr {$n + 8}] $story beam-middle "0 1 0 0 0 0"
     mass $left $m 0 $m 0 0 0
     mass $right $m 0 $m 0 0 0
     logTag mass $left $story lateral-mass "$m 0 $m 0 0 0"
     logTag mass $right $story lateral-mass "$m 0 $m 0 0 0"
-    if {$story < $layer} {
-        fix $left 0 1 0 1 0 1
-        fix $right 0 1 0 1 0 1
-        logTag fix $left $story lateral-floor "0 1 0 1 0 1"
-        logTag fix $right $story lateral-floor "0 1 0 1 0 1"
-    } else {
+    # Apply the floor out-of-plane restraints at the roof as well.
+    fix $left 0 1 0 1 0 1
+    fix $right 0 1 0 1 0 1
+    logTag fix $left $story lateral-floor "0 1 0 1 0 1"
+    logTag fix $right $story lateral-floor "0 1 0 1 0 1"
+    if {$story == $layer} {
         tieNodes [expr {$n + 7}] [expr {$n + 47}] $story 1 2 3 4 6
-        tieNodes [expr {$n + 8}] [expr {$n + 48}] $story 1 2 3 4 6
+        tieNodes [expr {$n + 9}] [expr {$n + 48}] $story 1 2 3 4 6
     }
 }
 
@@ -99,10 +103,8 @@ for {set i 0} {$i < $layer} {incr i} {
     logTag fix [expr {$n + 51}] $story gravity-beam-support "0 1 1 1 0 1"
     logTag fix [expr {$n + 54}] $story gravity-beam-support "0 1 1 1 0 1"
     # 每层以重力柱 50 为共同主节点，避免 equalDOF 多级传递。
-    # 1～8 层左右柱的 UX 相等；屋面仍只耦合右柱，不增加左右柱约束。
-    if {$story < $layer} {
-        tieNodes $gravity [lindex $floorLeftNodes $i] $story 1
-    }
+    # 所有楼层（含屋面）的左右柱 UX 均等于同层重力柱。
+    tieNodes $gravity [lindex $floorLeftNodes $i] $story 1
     tieNodes $gravity [lindex $floorRightNodes $i] $story 1
     foreach order {52 53} {
         set joint [expr {$n + $order}]

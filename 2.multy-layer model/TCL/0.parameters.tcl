@@ -67,7 +67,7 @@ set baseRotationFixed 0
 set gravityBaseRotationFixed 0
 set gravitySideLoad 266000.0
 # Three equal point loads; X coordinates measured from the left column axis.
-# Locations match the old beam nodes, without adding nodes or splitting 20xx08.
+# loads act inside the corresponding half-beam (20xx08 or 20xx09).
 set gravityBeamTotalLoad 90000.0
 set gravityBeamPointPositions {
     {2285 4570 6855} {2285 4570 6855} {2260 4570 6880}
