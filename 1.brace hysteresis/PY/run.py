@@ -23,8 +23,9 @@ def main(case_name: str, targetYieldForce: float) -> None:
 	
 
 if __name__ == "__main__":
+	X_AXIS = "story_drift"  # "brace_strain": 支撑形变率；"story_drift": 层间位移角（均为 %）
 	CASE_NAMES = ['brb', 'csc', 'tsc','lpsc' ,'bflp']
 	targetYieldForce = 700e3
 	for case_name in CASE_NAMES:
 		main(case_name, targetYieldForce)
-	run_command([str(PYTHON_EXE), str(PLOT_ALL_SCRIPT)], cwd=PROJECT_ROOT)
+	run_command([str(PYTHON_EXE), str(PLOT_ALL_SCRIPT), "--x-axis", X_AXIS], cwd=PROJECT_ROOT)

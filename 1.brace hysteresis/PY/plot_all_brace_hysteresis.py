@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import argparse
+import csv
 import sys
 from pathlib import Path
 
@@ -12,13 +14,19 @@ from plot_global_hysteresis_comparison import OUTPUT_ROOT, load_brace_history
 
 DEFAULT_CASE_NAMES = ("brb", "csc", "tsc", "lpsc", "bflp")
 OUTPUT_PATH = OUTPUT_ROOT / "brace_hysteresis_comparison.png"
+X_AXIS = "story_drift"  # "brace_strain": 支撑形变率；"story_drift": 层间位移角（均为 %）
+X_AXIS_LABELS = {
+    "brace_strain": "Brace axial strain (%)",
+    "story_drift": "Story drift ratio (%)",
+}
+FRAME_HEIGHT_MM = 5490.0
+FRAME_WIDTH_MM = 9140.0
+RIGID_LENGTH_MM = 400.0
 
 
 def net_diagonal_length() -> float:
-    h = 5490.0
-    w = 9140.0
-    diagonal_length = (h**2 + w**2) ** 0.5
-    return diagonal_length - 2.0 * 400.0
+    diagonal_length = (FRAME_HEIGHT_MM**2 + FRAME_WIDTH_MM**2) ** 0.5
+    return diagonal_length - 2.0 * RIGID_LENGTH_MM
 
 
 def only_history(case_name: str) -> list[tuple[float, float]]:
@@ -29,7 +37,39 @@ def only_history(case_name: str) -> list[tuple[float, float]]:
     return next(iter(histories.values()))
 
 
-def plot_all_braces(case_names: tuple[str, ...]) -> Path:
+def story_drift_percent(case_name: str) -> list[float]:
+    case_dir = OUTPUT_ROOT / case_name
+    global_path = case_dir / "global_force_displacement.csv"
+    with global_path.open(newline="", encoding="utf-8") as csv_file:
+        reader = csv.DictReader(csv_file)
+        required_columns = {"step", "control_disp_mm"}
+        missing_columns = required_columns - set(reader.fieldnames or [])
+        if missing_columns:
+            missing = ", ".join(sorted(missing_columns))
+            raise ValueError(f"Missing column(s) in {global_path}: {missing}")
+        drift_by_step = {
+            row["step"].strip(): float(row["control_disp_mm"]) / FRAME_HEIGHT_MM * 100.0
+            for row in reader
+        }
+
+    # Match analysis steps so each drift value corresponds to its brace force.
+    brace_path = case_dir / "brace_force_displacement.csv"
+    with brace_path.open(newline="", encoding="utf-8") as csv_file:
+        reader = csv.DictReader(csv_file)
+        if "step" not in (reader.fieldnames or []):
+            raise ValueError(f"Missing column(s) in {brace_path}: step")
+        drift_percent = []
+        for row in reader:
+            step = row["step"].strip()
+            if step not in drift_by_step:
+                raise ValueError(f"Missing analysis step {step} in {global_path}")
+            drift_percent.append(drift_by_step[step])
+    return drift_percent
+
+
+def plot_all_braces(case_names: tuple[str, ...], x_axis: str = X_AXIS) -> Path:
+    if x_axis not in X_AXIS_LABELS:
+        raise ValueError(f"Unknown x-axis {x_axis!r}; choose from {tuple(X_AXIS_LABELS)}")
     brace_length = net_diagonal_length()
 
     fig, ax = plt.subplots(figsize=(7.5, 5.2), constrained_layout=True)
@@ -37,10 +77,13 @@ def plot_all_braces(case_names: tuple[str, ...]) -> Path:
 
     for index, case_name in enumerate(case_names):
         history = only_history(case_name)
-        strain_percent = [deformation_mm / brace_length * 100.0 for deformation_mm, _ in history]
+        if x_axis == "brace_strain":
+            x_percent = [deformation_mm / brace_length * 100.0 for deformation_mm, _ in history]
+        else:
+            x_percent = story_drift_percent(case_name)
         force_kn = [force_kn for _, force_kn in history]
         ax.plot(
-            strain_percent[:],
+            x_percent[:],
             force_kn[:],
             color=colors[index % len(colors)],
             linewidth=0.5,
@@ -49,7 +92,7 @@ def plot_all_braces(case_names: tuple[str, ...]) -> Path:
 
     ax.axhline(0.0, color="#888888", linewidth=0.8)
     ax.axvline(0.0, color="#888888", linewidth=0.8)
-    ax.set_xlabel("Brace axial strain (%)")
+    ax.set_xlabel(X_AXIS_LABELS[x_axis])
     ax.set_ylabel("Brace axial force (kN)")
     ax.set_title("Brace hysteresis comparison")
     ax.grid(True, color="#dddddd", linewidth=0.6)
@@ -61,6 +104,10 @@ def plot_all_braces(case_names: tuple[str, ...]) -> Path:
 
 
 if __name__ == "__main__":
-    case_names = tuple(sys.argv[1:]) or DEFAULT_CASE_NAMES
-    saved_path = plot_all_braces(case_names)
+    parser = argparse.ArgumentParser(description="Compare brace hysteresis with a selectable x-axis.")
+    parser.add_argument("case_names", nargs="*", help="Brace types to plot (default: all five).")
+    parser.add_argument("--x-axis", choices=tuple(X_AXIS_LABELS), default=X_AXIS)
+    args = parser.parse_args()
+    case_names = tuple(args.case_names) or DEFAULT_CASE_NAMES
+    saved_path = plot_all_braces(case_names, args.x_axis)
     print(f"Saved brace hysteresis comparison figure to {saved_path}")
