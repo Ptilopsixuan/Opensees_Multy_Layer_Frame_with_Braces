@@ -38,6 +38,7 @@ class Case:
     roof: np.ndarray
     brace_displacement: np.ndarray
     brace_force: np.ndarray
+    gravity_periods: dict[int, float]
 
 
 def parameter_digest(path: Path) -> str | None:
@@ -98,7 +99,17 @@ def load_case(path: Path, brace: str, story: int = 1) -> Case:
     _, roof = roof_displacement_history(path)
     _, displacement, force = brace_lateral_history(path, story)
     residual = residual_drift(time, drift, record_end)
-    return Case(brace, path, condition, time, drift, heights, residual, roof, displacement, force)
+    # periods.csv is written after gravity equilibrium; periods_initial.csv is unloaded.
+    gravity_periods = {}
+    for row in table(path, "periods.csv"):
+        mode, period = int(row["mode"]), float(row["period_s"])
+        if mode < 1 or mode in gravity_periods or not np.isfinite(period) or period <= 0:
+            raise ValueError("periods.csv: expected unique positive modes and finite positive periods")
+        gravity_periods[mode] = period
+    if 1 not in gravity_periods:
+        raise ValueError("periods.csv: missing first-mode period after gravity equilibrium")
+    return Case(brace, path, condition, time, drift, heights, residual, roof, displacement, force,
+                gravity_periods)
 
 
 def collect_cases(input_root: Path, braces: list[str], names: list[str] | None, story: int) -> tuple[dict, list[str]]:
@@ -173,16 +184,20 @@ def plot_comparison(cases: list[Case], output: Path, story: int = 1) -> None:
 
     with (output / "comparison_summary.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
-        writer.writerow(["brace", "story", "max_abs_drift", "residual_drift", "signed_residual_drift", "final_drift"])
+        modes = sorted({mode for case in cases for mode in case.gravity_periods})
+        writer.writerow(["brace", "story", "max_abs_drift", "residual_drift", "signed_residual_drift", "final_drift"]
+                        + [f"gravity_period_{mode}_s" for mode in modes])
         for case in cases:
             for i in range(len(case.heights)):
                 writer.writerow([case.brace, i + 1, np.max(np.abs(case.drift[:, i])),
-                                 abs(case.residual[i]), case.residual[i], case.drift[-1, i]])
+                                 abs(case.residual[i]), case.residual[i], case.drift[-1, i]]
+                                + [case.gravity_periods.get(mode, "") for mode in modes])
     manifest = {
         "condition": condition,
         "hysteresis_story": story,
         "hysteresis_coordinates": "story displacement (mm), sum of projected brace forces (N)",
         "residual_method": RESIDUAL_METHOD,
+        "gravity_periods_source": "periods.csv",
         "cases": {case.brace: str(case.path.resolve()) for case in cases},
     }
     (output / "comparison_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")

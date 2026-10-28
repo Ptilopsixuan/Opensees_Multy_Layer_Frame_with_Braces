@@ -6,7 +6,7 @@ proc make_lpsc {Fy elementTag L h theta} {
     set Fpre $lpsc(Fpre)
     set CkRS $lpsc(CkRS)
     set ey [expr {$fy/$E}]
-    set esh [expr {2*$ey}]
+    set esh [expr {(1 + 13)*$ey}]
     set SRatio [expr {0.7/(1+$lpsc(euS))}]
     set lS [expr {$L*$SRatio}]
     set lPT [expr {$L*$lpsc(PTRatio)}]

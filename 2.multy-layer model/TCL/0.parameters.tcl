@@ -32,14 +32,14 @@ set gravityColumnShapes {
     {414 405 28 18} {350 350 19 12} {350 350 19 12}
     {300 300 15 10} {300 300 15 10} {300 300 15 10}
 }
-set gravityColumnMultiplier 1.0;# 7.0
+set gravityColumnMultiplier 7.0
 # Gravity-bay beams: HN350x175 (1-8), HN300x150 (9).
 set gravityBeamShapes {
     {350 175 11 7} {350 175 11 7} {350 175 11 7}
     {350 175 11 7} {350 175 11 7} {350 175 11 7}
     {350 175 11 7} {350 175 11 7} {300 150 9 6.5}
 }
-set gravityBeamMultiplier 1.0;# 6.5
+set gravityBeamMultiplier 6.5
 # Square tubes at brace ends: {outerWidth thickness}.
 set rigidBraceShapes {
     {300.0 15.0} {300.0 15.0} {300.0 15.0}

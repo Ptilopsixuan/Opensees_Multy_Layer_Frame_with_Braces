@@ -7,7 +7,7 @@ proc make_bflp {Fy elementTag L h theta} {
     set eu $bflp(euS)
     set area [expr {$Fy/$fy}]
     set ey [expr {$fy/$E}]
-    set esh [expr {2*$ey}]
+    set esh [expr {(1 + 13)*$ey}]
     set SRatio [expr {1.0/(1+2*$eu)}]
     set effectiveE [expr {$E/$SRatio}]
     set reserve [expr {$eu*$L*$SRatio}]
