@@ -9,8 +9,8 @@ TCL_EXE = PROJECT_ROOT / "openseeschuckv2"
 BRACE_HYSTERESIS_DIR = PROJECT_ROOT / "1.brace hysteresis"
 TCL_SCRIPT = BRACE_HYSTERESIS_DIR / "TCL" / "4.analysis.tcl"
 PYTHON_EXE = Path(r"C:\Users\Ptilopsis\miniconda3\python.exe")
-PLOT_SCRIPT = BRACE_HYSTERESIS_DIR / "PY" / "plot_global_hysteresis_comparison.py"
-PLOT_ALL_SCRIPT = BRACE_HYSTERESIS_DIR / "PY" / "plot_all_brace_hysteresis.py"
+PLOT_SCRIPT = BRACE_HYSTERESIS_DIR / "PY" / "plot_brace_hysteresis.py"
+PLOT_COMPARISON_SCRIPT = BRACE_HYSTERESIS_DIR / "PY" / "plot_brace_comparison.py"
 
 def run_command(command: list[str], *, cwd: Path) -> None:
 	print("Running:", " ".join(command))
@@ -28,4 +28,4 @@ if __name__ == "__main__":
 	targetYieldForce = 700e3
 	for case_name in CASE_NAMES:
 		main(case_name, targetYieldForce)
-	run_command([str(PYTHON_EXE), str(PLOT_ALL_SCRIPT), "--x-axis", X_AXIS], cwd=PROJECT_ROOT)
+	run_command([str(PYTHON_EXE), str(PLOT_COMPARISON_SCRIPT), "--x-axis", X_AXIS], cwd=PROJECT_ROOT)

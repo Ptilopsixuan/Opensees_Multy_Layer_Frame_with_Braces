@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 CURRENT_DIR = Path(__file__).resolve().parent.parent
 OUTPUT_ROOT = CURRENT_DIR / "output"
 
-DEFAULT_CASE_NAME = "brb"
+DEFAULT_CASE_NAME = "bflp"
 CASE_NAME = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_CASE_NAME
 CASE_LABEL = CASE_NAME.upper()
 

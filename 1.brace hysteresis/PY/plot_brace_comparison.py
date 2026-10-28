@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 
 sys.dont_write_bytecode = True
 
-from plot_global_hysteresis_comparison import OUTPUT_ROOT, load_brace_history
+from plot_brace_hysteresis import OUTPUT_ROOT, load_brace_history
 
 
 DEFAULT_CASE_NAMES = ("brb", "csc", "tsc", "lpsc", "bflp")
@@ -67,7 +67,7 @@ def story_drift_percent(case_name: str) -> list[float]:
     return drift_percent
 
 
-def plot_all_braces(case_names: tuple[str, ...], x_axis: str = X_AXIS) -> Path:
+def plot_brace_comparison(case_names: tuple[str, ...], x_axis: str = X_AXIS) -> Path:
     if x_axis not in X_AXIS_LABELS:
         raise ValueError(f"Unknown x-axis {x_axis!r}; choose from {tuple(X_AXIS_LABELS)}")
     brace_length = net_diagonal_length()
@@ -83,8 +83,8 @@ def plot_all_braces(case_names: tuple[str, ...], x_axis: str = X_AXIS) -> Path:
             x_percent = story_drift_percent(case_name)
         force_kn = [force_kn for _, force_kn in history]
         ax.plot(
-            x_percent[:],
-            force_kn[:],
+            x_percent[:],#20],
+            force_kn[:],#20],
             color=colors[index % len(colors)],
             linewidth=0.5,
             label=case_name.upper(),
@@ -109,5 +109,5 @@ if __name__ == "__main__":
     parser.add_argument("--x-axis", choices=tuple(X_AXIS_LABELS), default=X_AXIS)
     args = parser.parse_args()
     case_names = tuple(args.case_names) or DEFAULT_CASE_NAMES
-    saved_path = plot_all_braces(case_names, args.x_axis)
+    saved_path = plot_brace_comparison(case_names, args.x_axis)
     print(f"Saved brace hysteresis comparison figure to {saved_path}")

@@ -3,13 +3,13 @@ source [file join [file dirname [file normalize [info script]]] "1.frame.tcl"]
 set lambdaF [expr {30000.0 / $targetYieldForce}]
 set CkRS 3.0
 set dFT 3
-set deltaSC 0.025
+set deltaSC 0.045
 
 set fyS 212.0
 set fuS 438.0
 set Es 197000.0
 set eyS [expr {$fyS / $Es}]
-set eshS [expr {(1 + 1) * $eyS}]
+set eshS [expr {(1 + 13) * $eyS}]
 set hS 0.011; # Esh / Es
 set euS 0.4
 set yieldArea [expr {$targetYieldForce / $fyS}]

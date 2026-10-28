@@ -14,7 +14,7 @@ set fyS 212.0
 set fuS 438.0
 set ES 197000.0
 set eyS [expr {$fyS / $ES}]
-set eshS [expr {(1 + 1) * $eyS}]
+set eshS [expr {(1 + 13) * $eyS}]
 set hS 0.011; # ESh / ES
 set euS 0.4
 set SRatio [expr 0.7 / (1 + $euS)] 
@@ -77,16 +77,16 @@ uniaxialMaterial Parallel 30022 30020 30021
 
 uniaxialMaterial Series 30023 30018 30022
 
-uniaxialMaterial LPSCED 30010 $PTRatio $SRatio [expr {$APT / $AS}] 30013 30023
-# # =====================================================================
-# # the following materials is used to supplement the yield Force
-# set Dopen [expr {$lambdaF * $lS * $fyS / $ES / 3}]
-# set eopen [expr {$Dopen / $lPT}]
-# set fadj [expr {$fpre - $k3 * $Dopen / $APT}]
-# uniaxialMaterial ElasticBilin 30014 [expr {$fadj / $eopen}] [expr {$EPT/10000.0}] $eopen
-# uniaxialMaterial Parallel 30015 30013 30014
-# uniaxialMaterial LPSCED 30010 $PTRatio $SRatio [expr {$APT / $AS}] 30015 30023
-# # =====================================================================
+# uniaxialMaterial LPSCED 30010 $PTRatio $SRatio [expr {$APT / $AS}] 30013 30023
+# =====================================================================
+# the following materials is used to supplement the yield Force
+set Dopen [expr {$lambdaF * $lS * $fyS / $ES / 3}]
+set eopen [expr {$Dopen / $lPT}]
+set fadj [expr {$fpre - $k3 * $Dopen / $APT}]
+uniaxialMaterial ElasticBilin 30014 [expr {$fadj / $eopen}] [expr {$EPT/10000.0}] $eopen
+uniaxialMaterial Parallel 30015 30013 30014
+uniaxialMaterial LPSCED 30010 $PTRatio $SRatio [expr {$APT / $AS}] 30015 30023
+# =====================================================================
 
 # puts "not used yieldArea: $yieldArea"
 # puts "used AS: $AS"
