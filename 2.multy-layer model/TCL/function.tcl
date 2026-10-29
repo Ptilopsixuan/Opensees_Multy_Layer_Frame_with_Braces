@@ -118,7 +118,7 @@ proc validateParameters {} {
     global rigidBraceShapes braceYieldForces
     foreach shape $rigidBraceShapes {tubeProps $shape}
     foreach force $braceYieldForces {if {$force <= 0} {error "Brace yield forces must be positive"}}
-    foreach name {baseRotationFixed gravityBaseRotationFixed} {
+    foreach name {baseRotationFixed gravityBaseRotationFixed bflpInstallAfterGravity} {
         if {[set ::$name] ni {0 1}} {error "$name must be 0 or 1"}
     }
     foreach name {analysisTimeStep gravityTestTolerance testTolerance minAnalysisDt} {
@@ -129,6 +129,71 @@ proc validateParameters {} {
         if {![string is integer -strict $value] || $value < 0} {error "$name must be a non-negative integer"}
     }
     if {$::stepRecoverySteps < 1} {error "stepRecoverySteps must be at least 1"}
+}
+
+# Create a brace core at its installation state. Truss in this executable stores
+# committed end displacements at creation and measures subsequent strain from them.
+# Keep the frame's committed displacements, material history and P-Delta forces.
+proc addBraceCore {tag story direction lower upper nominalLength h theta Fy stage} {
+    global braceType braceTags braceLengths braceInfoRows
+    set L $nominalLength
+    set dx [expr {[nodeCoord $upper 1]-[nodeCoord $lower 1]}]
+    if {$stage eq "after_gravity"} {
+        set lengthSquared 0.0
+        for {set dof 1} {$dof <= 3} {incr dof} {
+            set delta [expr {[nodeCoord $upper $dof]-[nodeCoord $lower $dof]+[nodeDisp $upper $dof]-[nodeDisp $lower $dof]}]
+            set lengthSquared [expr {$lengthSquared+$delta*$delta}]
+            if {$dof == 1} {set dx $delta}
+        }
+        set L [expr {sqrt($lengthSquared)}]
+        if {$L <= 0} {error "Brace $tag has non-positive installation length"}
+    }
+    # N and the other design inputs remain based on the specified story geometry;
+    # strain thresholds use the actual installed core length.
+    lassign [make_${braceType} $Fy $tag $L $h $theta] area materialTag
+    element truss $tag $lower $upper $area $materialTag -doRayleigh 1
+    logTag element $tag $story brace-$direction "nodes=$lower $upper material=$materialTag area=$area length=$L installation=$stage cosX=[expr {$dx/$L}]"
+    lappend braceTags $tag
+    lappend braceLengths $L
+    lappend braceInfoRows [list $tag $story $direction $lower $upper $L $area $materialTag $Fy $stage $nominalLength [expr {$dx/$L}]]
+}
+
+proc writeBraceInfo {} {
+    global outputDir braceInfoRows
+    set channel [open [file join $outputDir brace_info.csv] w]
+    csvRow $channel {element story direction node_i node_j length_mm area_mm2 material yield_force_N installation_stage nominal_length_mm cos_x}
+    foreach row $braceInfoRows {csvRow $channel $row}
+    close $channel
+}
+
+# Complete the construction stage under constant gravity, before modal damping
+# and earthquake recorders are defined. A zero load increment checks equilibrium
+# without applying gravity a second time.
+proc installDeferredBraces {} {
+    global deferredBraces braceTags outputDir gravityTestTolerance gravityMaxIterations
+    wipeAnalysis
+    foreach core $deferredBraces {addBraceCore {*}$core after_gravity}
+    writeBraceInfo
+    constraints Plain
+    numberer RCM
+    system BandGeneral
+    test NormDispIncr $gravityTestTolerance $gravityMaxIterations 0
+    algorithm Newton
+    integrator LoadControl 0.0
+    analysis Static
+    if {[analyze 1] != 0} {error "BFLP post-installation equilibrium did not converge"}
+    loadConst -time 0.0
+    writeBraceState [file join $outputDir installation_brace_state.csv] $braceTags
+    set maxForce 0.0
+    set maxDeformation 0.0
+    foreach tag $braceTags {
+        set maxForce [expr {max($maxForce,abs([lindex [eleResponse $tag axialForce] 0]))}]
+        set maxDeformation [expr {max($maxDeformation,abs([lindex [eleResponse $tag deformations] 0]))}]
+    }
+    if {$maxForce > 1.0 || $maxDeformation > 1.0e-6} {
+        error "BFLP stress-free installation check failed: force=$maxForce N, deformation=$maxDeformation mm"
+    }
+    return [list $maxForce $maxDeformation]
 }
 
 # Keep the two modal states in separate files. Negative values remain a failure.

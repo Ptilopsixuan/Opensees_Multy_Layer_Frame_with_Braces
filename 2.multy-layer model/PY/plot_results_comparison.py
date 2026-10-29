@@ -90,6 +90,7 @@ def load_case(path: Path, brace: str, story: int = 1) -> Case:
         "modal_damping_modes": int(status["modal_damping_modes"]),
         "lateral_base_rotation_fixed": int(status["lateral_base_rotation_fixed"]),
         "gravity_base_rotation_fixed": int(status["gravity_base_rotation_fixed"]),
+        "brace_installation_stage": status.get("brace_installation_stage", "before_gravity"),
         "parameters_sha256": parameter_digest(path / "parameters_used.tcl"),
         "parameter_overrides_sha256": parameter_digest(path / "parameter_overrides.tcl")
             if inputs.get("parameter_overrides") else None,

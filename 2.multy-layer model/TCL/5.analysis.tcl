@@ -37,6 +37,8 @@ set failed [catch {
     csvRow $statusFile [list convergence_tolerance $testTolerance]
     csvRow $statusFile [list lateral_base_rotation_fixed $baseRotationFixed]
     csvRow $statusFile [list gravity_base_rotation_fixed $gravityBaseRotationFixed]
+    set braceInstallationStage [expr {$braceType eq "bflp" && $bflpInstallAfterGravity ? "after_gravity" : "before_gravity"}]
+    csvRow $statusFile [list brace_installation_stage $braceInstallationStage]
     if {$braceType eq "bflp"} {
         csvRow $statusFile {bflp_stop_material ElasticPPGap}
         csvRow $statusFile {brace_material_source single_story_tcl}
@@ -62,6 +64,7 @@ set failed [catch {
     system BandGeneral
     set modes [expr {min($numModes,$layer)}]
     set initialEigenvalues [eigen -genBandArpack $modes]
+    csvRow $statusFile [list initial_modes_stage [expr {$deferBraceInstallation ? "unbraced_unloaded" : "braced_unloaded"}]]
     csvRow $statusFile [list eigenvalue_initial_1 [lindex $initialEigenvalues 0]]
     writePeriods [file join $outputDir periods_initial.csv] $initialEigenvalues
 
@@ -107,6 +110,14 @@ set failed [catch {
     analysis Static
     if {[analyze $gravitySteps] != 0} {error "Gravity analysis did not converge"}
     loadConst -time 0.0
+
+    if {$deferBraceInstallation} {
+        # 1b. Install fresh BFLP cores into the gravity-deformed frame. Do not
+        # wipe/reset the domain: frame stress, shortening and P-Delta remain.
+        lassign [installDeferredBraces] maxInstallationForce maxInstallationDeformation
+        csvRow $statusFile [list installation_max_brace_force_N $maxInstallationForce]
+        csvRow $statusFile [list installation_max_brace_deformation_mm $maxInstallationDeformation]
+    }
     reactions
     set supports {10101 10104 10149}
     for {set i 0} {$i < $layer} {incr i} {

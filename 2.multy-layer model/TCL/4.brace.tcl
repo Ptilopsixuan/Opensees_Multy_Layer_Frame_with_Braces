@@ -2,8 +2,9 @@
 source [file join $scriptDir "3.${braceType}.tcl"]
 set braceTags {}
 set braceLengths {}
-set braceInfo [open [file join $outputDir brace_info.csv] w]
-csvRow $braceInfo {element story direction node_i node_j length_mm area_mm2 material yield_force_N}
+set braceInfoRows {}
+set deferredBraces {}
+set deferBraceInstallation [expr {$braceType eq "bflp" && $bflpInstallAfterGravity}]
 for {set story 1} {$story <= $layer} {incr story} {
     set i [expr {$story-1}]
     set n [expr {10000+100*$story}]
@@ -20,14 +21,17 @@ for {set story 1} {$story <= $layer} {incr story} {
     foreach connection $connections {
         lassign $connection first bottom lower upper top direction
         set tag [expr {$e+$first+1}]
-        lassign [make_${braceType} $Fy $tag $L $h $theta] area materialTag
         addElasticMember [expr {$tag-1}] $story brace-$direction-bottom-rigid $bottom $lower $props 403 $rigidStiffnessFactor
-        element truss $tag $lower $upper $area $materialTag -doRayleigh 1
-        logTag element $tag $story brace-$direction "nodes=$lower $upper material=$materialTag area=$area length=$L"
+        set core [list $tag $story $direction $lower $upper $L $h $theta $Fy]
+        if {$deferBraceInstallation} {
+            # Do not expose BFLP materials to the gravity-loading strain history.
+            # Both end arms stay connected as cantilevers, so their nodes follow
+            # the committed frame translations and rotations without free DOFs.
+            lappend deferredBraces $core
+        } else {
+            addBraceCore {*}$core before_gravity
+        }
         addElasticMember [expr {$tag+1}] $story brace-$direction-top-rigid $upper $top $props 403 $rigidStiffnessFactor
-        lappend braceTags $tag
-        lappend braceLengths $L
-        csvRow $braceInfo [list $tag $story $direction $lower $upper $L $area $materialTag $Fy]
     }
 }
-close $braceInfo
+writeBraceInfo

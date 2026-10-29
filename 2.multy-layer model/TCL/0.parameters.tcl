@@ -9,35 +9,57 @@ set rigidBrace {450 450 450 400 400 400 350 350 350}
 set rigidStiffnessFactor 10.0
 
 # H sections: {depth flangeWidth flangeThickness webThickness}, in mm.
-# User-specified HN/HW schedule, ordered from story 1 to story 9.
-# Full h x b x tw x tf dimensions: Ma Steel H-section specification list.
-# https://mfs.mysteelcdn.com/group1/M00/71/32/rBL64GhcvqWASfMQAAGbUCWKtMw539.pdf
-# Braced-bay columns: HW458x417 (1-2), HW428x407 (3-4),
-# HW400x400 (5-6), HW350x350 (7-9).
+# Common preliminary welded-H schedule for all five brace models, stories 1-9.
+# Source: ../design/gravity_seismic_cn/final_member_brace_schedule.csv.
+# The CSV uses H x B x tw x tf; the Tcl lists below use H B tf tw.
+# Braced-bay columns.
 set columnShapes {
-    {458 417 50 30} {458 417 50 30} {428 407 35 20}
-    {428 407 35 20} {400 400 21 13} {400 400 21 13}
-    {350 350 19 12} {350 350 19 12} {350 350 19 12}
+    {650 650 40 20}
+    {600 600 32 20}
+    {500 500 32 25}
+    {450 450 32 16}
+    {450 450 25 16}
+    {400 400 20 16}
+    {350 350 16 12}
+    {300 300 14 8}
+    {250 250 10 6}
 }
-# Braced-bay beams: HN400x200 (1-2), HN400x150 (3-8), HN350x175 (9).
+# Braced-bay beams.
 set beamShapes {
-    {400 200 13 8} {400 200 13 8} {400 150 13 8}
-    {400 150 13 8} {400 150 13 8} {400 150 13 8}
-    {400 150 13 8} {400 150 13 8} {350 175 11 7}
+    {600 500 32 12}
+    {600 500 32 12}
+    {600 500 32 12}
+    {600 500 25 16}
+    {600 500 25 12}
+    {600 500 20 16}
+    {600 500 20 12}
+    {600 450 20 12}
+    {600 450 16 12}
 }
-# Gravity-bay columns: HW428x407 (1-2), HW414x405 (3-4),
-# HW350x350 (5-6), HW300x300 (7-9).
+# Gravity-bay columns.
 set gravityColumnShapes {
-    {428 407 35 20} {428 407 35 20} {414 405 28 18}
-    {414 405 28 18} {350 350 19 12} {350 350 19 12}
-    {300 300 15 10} {300 300 15 10} {300 300 15 10}
+    {400 400 32 20}
+    {400 400 25 12}
+    {400 400 22 12}
+    {400 400 22 12}
+    {350 350 18 10}
+    {350 350 16 10}
+    {300 300 14 8}
+    {250 250 14 8}
+    {250 250 10 6}
 }
 set gravityColumnMultiplier 7.0
-# Gravity-bay beams: HN350x175 (1-8), HN300x150 (9).
+# Gravity-bay beams: WH600x300x10x16 at every story (H x B x tw x tf).
 set gravityBeamShapes {
-    {350 175 11 7} {350 175 11 7} {350 175 11 7}
-    {350 175 11 7} {350 175 11 7} {350 175 11 7}
-    {350 175 11 7} {350 175 11 7} {300 150 9 6.5}
+    {600 300 16 10}
+    {600 300 16 10}
+    {600 300 16 10}
+    {600 300 16 10}
+    {600 300 16 10}
+    {600 300 16 10}
+    {600 300 16 10}
+    {600 300 16 10}
+    {600 300 16 10}
 }
 set gravityBeamMultiplier 6.5
 # Square tubes at brace ends: {outerWidth thickness}.
@@ -47,8 +69,10 @@ set rigidBraceShapes {
     {300.0 15.0} {300.0 15.0} {300.0 15.0}
 }
 # Yield force of EACH truss, not the sum of two BFLP trusses (N).
-# User-specified Fy (kN), stories 1-9: 650 540 522 497 462 418 361 289 192.
-set braceYieldForces {650000 540000 522000 497000 462000 418000 361000 289000 192000}
+# Adopt the rounded design axial forces as Fy, as requested; no equal sharing.
+# These values already include 1.15 and 1.4, rounded UP in 100 kN increments.
+# Fy (kN), stories 1-9: 5100 4600 4400 4100 3700 3200 2700 2000 1300.
+set braceYieldForces {5100000 4600000 4400000 4100000 3700000 3200000 2700000 2000000 1300000}
 
 set frameE 200000.0
 set frameG 79000.0
@@ -65,6 +89,9 @@ set m 130.0
 # BFfixendFlag only controls the lateral columns in the MATLAB generator.
 set baseRotationFixed 0
 set gravityBaseRotationFixed 0
+# 1: install BFLP trusses stress-free after frame gravity equilibrium.
+# Brace-end rigid arms remain attached during gravity; 0 keeps one-stage construction.
+set bflpInstallAfterGravity 0
 set gravitySideLoad 266000.0
 # Three equal point loads; X coordinates measured from the left column axis.
 # loads act inside the corresponding half-beam (20xx08 or 20xx09).

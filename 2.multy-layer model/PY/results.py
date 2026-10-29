@@ -78,7 +78,10 @@ def brace_lateral_history(case_dir: Path, story: int = 1) -> tuple[np.ndarray, n
         length = float(row["length_mm"])
         if not np.isfinite(length) or length <= 0:
             raise ValueError(f"Brace {row['element']} has an invalid initial length")
-        cosine = (x_of(row["node_j"]) - x_of(row["node_i"])) / length
+        # Staged trusses use the gravity-deformed installation direction.
+        # Older result files retain the original coordinate-based projection.
+        cosine = (float(row["cos_x"]) if row.get("cos_x")
+                  else (x_of(row["node_j"]) - x_of(row["node_i"])) / length)
         if not np.isfinite(cosine) or abs(cosine) > 1 + 1e-8:
             raise ValueError(f"Brace {row['element']} has invalid node coordinates")
         lateral_force += force[:, i + 1] * cosine

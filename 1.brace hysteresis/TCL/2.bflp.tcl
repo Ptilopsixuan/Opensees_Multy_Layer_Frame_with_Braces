@@ -54,13 +54,13 @@ uniaxialMaterial ElasticPPGap 30018 [expr {$Es * 10000.0}] [expr {-$fuS * 10000.
 uniaxialMaterial Parallel 30019 30017 30018
 
 uniaxialMaterial ElasticPPGap 30020 [expr {$Es * 10000.0}] [expr {$fuS * 10000.0}] 0.0
-set sprStrains [list [expr {-$ecomp}] [expr {-$eopen}] 0.0]
-set sprStresses [list [expr {-$FuSpr / $yieldArea}] [expr {-$Fpre / $yieldArea}] 0.0]
+set sprStrains [list [expr {-1.0}] [expr {-$ecomp}] [expr {-$eopen}] 0.0]
+set sprStresses [list [expr {-2 * $FuSpr / $yieldArea}] [expr {-$FuSpr / $yieldArea}] [expr {-$Fpre / $yieldArea}] 0.0]
 uniaxialMaterial ElasticMultiLinear 30021 -strain {*}$sprStrains -stress {*}$sprStresses
 uniaxialMaterial Parallel 30022 30021 30020
-uniaxialMaterial ElasticPPGap 30023 [expr {$Es * 10000.0}] [expr {-$fuS * 10000.0}] [expr {-$ecomp}]
-uniaxialMaterial Parallel 30024 30022 30023
+# uniaxialMaterial ElasticPPGap 30023 [expr {$Es * 10000.0}] [expr {-$fuS * 10000.0}] [expr {-$ecomp}]
+# uniaxialMaterial Parallel 30024 30022 30023
 
-uniaxialMaterial Series 30010 30019 30024
+uniaxialMaterial Series 30010 30019 30022;#4
 set area $yieldArea
 puts "bflp.tcl loaded"
