@@ -53,6 +53,12 @@ proc trussDeformation {nodeI nodeJ initialLength} {
     set currentLength [expr {sqrt(pow($xj - $xi, 2) + pow($yj - $yi, 2))}]
     return [expr {$currentLength - $initialLength}]
 }
+# Small-strain truss constitutive strain uses the initial-axis projection.
+proc trussAxialDeformation {nodeI nodeJ initialLength} {
+    return [expr {
+        ([nodeDisp $nodeJ 1]-[nodeDisp $nodeI 1])*([nodeCoord $nodeJ 1]-[nodeCoord $nodeI 1])/$initialLength+
+        ([nodeDisp $nodeJ 2]-[nodeDisp $nodeI 2])*([nodeCoord $nodeJ 2]-[nodeCoord $nodeI 2])/$initialLength}]
+}
 proc braceAxialForce {eleTag} {
     foreach query {axialForce basicForce localForce} {
         if {[catch {set response [eleResponse $eleTag $query]}] == 0 && [llength $response] > 0} {
@@ -70,10 +76,14 @@ proc supportReactionForce {} {
 }
 # Write Brace & Global response to CSV files
 proc writeResponseRows {globalFile braceFile step controlNode controlDof braceTag braceNodeI braceNodeJ netDiagonalLength} {
+    global braceType
     set controlDisp [nodeDisp $controlNode $controlDof]
     set appliedForce [supportReactionForce]
 
     set braceDeformation [trussDeformation $braceNodeI $braceNodeJ $netDiagonalLength]
+    if {$braceType eq "tsc"} {
+        set braceDeformation [trussAxialDeformation $braceNodeI $braceNodeJ $netDiagonalLength]
+    }
     set braceForce [braceAxialForce $braceTag]
     set braceStrain [expr {$braceDeformation / $netDiagonalLength}]
     # set braceStress [expr {$braceForce / $area}]

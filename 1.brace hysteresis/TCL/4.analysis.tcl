@@ -31,6 +31,10 @@ if {$braceType eq "bflp" && $bflpFormulation eq "explicit"} {
     set maxStepMm 0.25
     set minStepMm 0.0025
 }
+if {$braceType eq "tsc"} {
+    set maxStepMm 0.25
+    set minStepMm 0.0025
+}
 set statusFile [open [file join $outputDir status.csv] w]
 puts $statusFile "key,value"
 puts $statusFile "status,running"
@@ -38,6 +42,12 @@ puts $statusFile "brace,$braceType"
 puts $statusFile "yield_force_N,$targetYieldForce"
 puts $statusFile "brace_length_mm,$braceLength"
 puts $statusFile "max_step_mm,$maxStepMm"
+if {$braceType eq "tsc"} {
+    puts $statusFile "tsc_formulation,coupled_self_centering_flag"
+    puts $statusFile "tsc_flag_beta,$tscFlagBeta"
+    puts $statusFile "tsc_fracture_strain,$eFracture"
+    puts $statusFile "response_deformation,initial_axis_projection"
+}
 if {$braceType eq "bflp"} {
     puts $statusFile "bflp_formulation,$bflpFormulation"
     puts $statusFile "penalty_factor,$bflpPenaltyFactor"
@@ -78,6 +88,16 @@ if {$braceType eq "bflp"} {
 writeAnalysisResponseRows $globalFile $braceFile $step $controlNode $controlDof $braceType $braceLength
 # cyclicTargets see function.tcl
 set targets [cyclicTargets $frameHeight $driftLevels $cyclesPerLevel]
+if {$braceType eq "tsc"} {
+    # Commit an actual equilibrium at zero when crossing between signs. This
+    # resolves the sharp recentering corner in the recorded curve.
+    set zeroCrossingTargets {}
+    foreach target $targets {
+        if {$target < 0.0} {lappend zeroCrossingTargets 0.0}
+        lappend zeroCrossingTargets $target
+    }
+    set targets $zeroCrossingTargets
+}
 puts "Cyclic targets: $targets"
 foreach target $targets {
     while {1} {
