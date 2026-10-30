@@ -97,6 +97,7 @@ set bflpInstallAfterGravity 0
 set bflpFormulation explicit
 set bflpAnalysisTimeStep 0.002
 set bflpMaxIterations 80
+set tscAnalysisTimeStep 0.002
 set gravitySideLoad 266000.0
 # Three equal point loads; X coordinates measured from the left column axis.
 # loads act inside the corresponding half-beam (20xx08 or 20xx09).

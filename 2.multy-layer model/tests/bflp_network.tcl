@@ -1,7 +1,7 @@
 # Physical checks for the explicit series assembly and failed-step rollback.
 # Run from any directory: OpenSeesChuckv2.exe path/to/bflp_network.tcl
 set scriptDir [file normalize [file join [file dirname [info script]] ../TCL]]
-set outputDir [file normalize [file join $scriptDir ../../output/bflp_network_test]]
+set outputDir [file normalize [file join $scriptDir ../output/tests/bflp_network]]
 file mkdir $outputDir
 source [file join $scriptDir function.tcl]
 source [file join $scriptDir 0.parameters.tcl]

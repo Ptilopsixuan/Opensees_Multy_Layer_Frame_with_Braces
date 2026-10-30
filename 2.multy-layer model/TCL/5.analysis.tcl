@@ -29,6 +29,7 @@ set failed [catch {
     if {$analysisDt < 0} {
         set analysisDt $analysisTimeStep
         if {$braceType eq "bflp" && $bflpFormulation eq "explicit"} {set analysisDt $bflpAnalysisTimeStep}
+        if {$braceType eq "tsc"} {set analysisDt $tscAnalysisTimeStep}
     }
     if {$waveDt <= 0 || $analysisDt <= 0 || $groundScale < 0 || $motionPoints < 2} {error "Invalid ground-motion arguments"}
     validateParameters
@@ -53,6 +54,13 @@ set failed [catch {
     source [file join $scriptDir 1.node.tcl]
     source [file join $scriptDir 2.element.tcl]
     source [file join $scriptDir 4.brace.tcl]
+    if {$braceType eq "tsc"} {
+        csvRow $statusFile {tsc_formulation coupled_self_centering_flag}
+        lassign [writeTscMaterialInfo [file join $outputDir tsc_material_info.csv]] limited maximumReduction
+        csvRow $statusFile [list tsc_beta_limited_braces $limited]
+        csvRow $statusFile [list tsc_max_spacing_reduction_percent $maximumReduction]
+        csvRow $statusFile {tsc_post_fracture_response surviving_friction_branch}
+    }
 
     set floorsFile [open [file join $outputDir floors.csv] w]
     csvRow $floorsFile {story height_mm elevation_mm left_node right_node gravity_node}

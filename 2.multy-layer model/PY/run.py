@@ -79,6 +79,7 @@ def run_case(args: argparse.Namespace, brace: str, wave: Path) -> Path:
     }
     (case_dir / "input.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     shutil.copyfile(MODEL_DIR / "TCL" / "0.parameters.tcl", case_dir / "parameters_used.tcl")
+    shutil.copytree(MODEL_DIR / "TCL", case_dir / "source_snapshot", dirs_exist_ok=True)
     if args.parameters:
         shutil.copyfile(args.parameters, case_dir / "parameter_overrides.tcl")
     command = [
@@ -127,7 +128,7 @@ def main() -> None:
     scaling = parser.add_mutually_exclusive_group()
     scaling.add_argument("--scale", type=float, default=1.0, help="Multiplier of recorded acceleration")
     scaling.add_argument("--pga", type=float, help="Target PGA, in g")
-    parser.add_argument("--analysis-dt", type=float, help="Integration dt; defaults in 0.parameters.tcl: bflpAnalysisTimeStep for explicit BFLP, analysisTimeStep otherwise")
+    parser.add_argument("--analysis-dt", type=float, help="Integration dt; defaults in 0.parameters.tcl: bflpAnalysisTimeStep for explicit BFLP, tscAnalysisTimeStep for TSC, analysisTimeStep otherwise")
     parser.add_argument("--duration", type=float, help="Truncate record for debugging; rounded down to a sample")
     parser.add_argument("--free-time", type=float, help="Override free-vibration time in parameters")
     parser.add_argument("--build-only", action="store_true", help="Build, gravity and eigen checks")

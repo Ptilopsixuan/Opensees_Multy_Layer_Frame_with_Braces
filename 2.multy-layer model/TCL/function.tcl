@@ -126,7 +126,7 @@ proc validateParameters {} {
     foreach name {penaltyFactor regularizationFactor} {
         if {$::bflp($name) <= 0} {error "bflp($name) must be positive"}
     }
-    foreach name {analysisTimeStep bflpAnalysisTimeStep gravityTestTolerance testTolerance minAnalysisDt} {
+    foreach name {analysisTimeStep bflpAnalysisTimeStep tscAnalysisTimeStep gravityTestTolerance testTolerance minAnalysisDt} {
         if {[set ::$name] <= 0} {error "$name must be positive"}
     }
     foreach name {maxSubdivisions warningMaxSubdivisions stepRecoverySteps} {

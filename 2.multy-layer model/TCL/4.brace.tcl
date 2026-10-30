@@ -4,6 +4,7 @@ set braceTags {}
 set braceLengths {}
 set braceInfoRows {}
 array unset bflpNetworks
+array unset tscMaterials
 set deferredBraces {}
 set deferBraceInstallation [expr {$braceType eq "bflp" && $bflpInstallAfterGravity}]
 for {set story 1} {$story <= $layer} {incr story} {
