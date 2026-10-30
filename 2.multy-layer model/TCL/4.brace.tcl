@@ -3,6 +3,7 @@ source [file join $scriptDir "3.${braceType}.tcl"]
 set braceTags {}
 set braceLengths {}
 set braceInfoRows {}
+array unset bflpNetworks
 set deferredBraces {}
 set deferBraceInstallation [expr {$braceType eq "bflp" && $bflpInstallAfterGravity}]
 for {set story 1} {$story <= $layer} {incr story} {

@@ -29,16 +29,16 @@ def net_diagonal_length() -> float:
     return diagonal_length - 2.0 * RIGID_LENGTH_MM
 
 
-def only_history(case_name: str) -> list[tuple[float, float]]:
-    histories = load_brace_history(case_name)
+def only_history(case_name: str, output_root: Path = OUTPUT_ROOT) -> list[tuple[float, float]]:
+    histories = load_brace_history(case_name, output_root)
     if len(histories) != 1:
         tags = ", ".join(sorted(histories))
         raise ValueError(f"{case_name} has multiple brace histories: {tags}")
     return next(iter(histories.values()))
 
 
-def story_drift_percent(case_name: str) -> list[float]:
-    case_dir = OUTPUT_ROOT / case_name
+def story_drift_percent(case_name: str, output_root: Path = OUTPUT_ROOT) -> list[float]:
+    case_dir = output_root / case_name
     global_path = case_dir / "global_force_displacement.csv"
     with global_path.open(newline="", encoding="utf-8") as csv_file:
         reader = csv.DictReader(csv_file)
@@ -67,7 +67,8 @@ def story_drift_percent(case_name: str) -> list[float]:
     return drift_percent
 
 
-def plot_brace_comparison(case_names: tuple[str, ...], x_axis: str = X_AXIS) -> Path:
+def plot_brace_comparison(case_names: tuple[str, ...], x_axis: str = X_AXIS,
+                          output_root: Path = OUTPUT_ROOT) -> Path:
     if x_axis not in X_AXIS_LABELS:
         raise ValueError(f"Unknown x-axis {x_axis!r}; choose from {tuple(X_AXIS_LABELS)}")
     brace_length = net_diagonal_length()
@@ -76,11 +77,11 @@ def plot_brace_comparison(case_names: tuple[str, ...], x_axis: str = X_AXIS) -> 
     colors = ("#2b6cb0", "#c23b22", "#2f855a", "#805ad5", "#d69e2e")
 
     for index, case_name in enumerate(case_names):
-        history = only_history(case_name)
+        history = only_history(case_name, output_root)
         if x_axis == "brace_strain":
             x_percent = [deformation_mm / brace_length * 100.0 for deformation_mm, _ in history]
         else:
-            x_percent = story_drift_percent(case_name)
+            x_percent = story_drift_percent(case_name, output_root)
         force_kn = [force_kn for _, force_kn in history]
         ax.plot(
             x_percent[:],#20],
@@ -98,16 +99,18 @@ def plot_brace_comparison(case_names: tuple[str, ...], x_axis: str = X_AXIS) -> 
     ax.grid(True, color="#dddddd", linewidth=0.6)
     ax.legend(frameon=False)
 
-    fig.savefig(OUTPUT_PATH, dpi=180)
+    output_path = output_root / OUTPUT_PATH.name
+    fig.savefig(output_path, dpi=180)
     plt.close(fig)
-    return OUTPUT_PATH
+    return output_path
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Compare brace hysteresis with a selectable x-axis.")
     parser.add_argument("case_names", nargs="*", help="Brace types to plot (default: all five).")
     parser.add_argument("--x-axis", choices=tuple(X_AXIS_LABELS), default=X_AXIS)
+    parser.add_argument("--output-root", type=Path, default=OUTPUT_ROOT)
     args = parser.parse_args()
     case_names = tuple(args.case_names) or DEFAULT_CASE_NAMES
-    saved_path = plot_brace_comparison(case_names, args.x_axis)
+    saved_path = plot_brace_comparison(case_names, args.x_axis, args.output_root.resolve())
     print(f"Saved brace hysteresis comparison figure to {saved_path}")

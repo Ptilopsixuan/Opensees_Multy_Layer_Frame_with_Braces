@@ -108,6 +108,8 @@ def read_constraints(path: Path) -> tuple[dict[int, Fix], list[Tie]]:
     fixes, ties = {}, []
     with path.open(encoding="utf-8-sig", newline="") as stream:
         for row in csv.DictReader(stream):
+            if row["role"].startswith("bflp-internal") or "internal=1" in row["details"]:
+                continue
             if row["category"] == "fix":
                 node = int(row["tag"])
                 if node in fixes:

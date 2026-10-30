@@ -58,6 +58,8 @@ def read_geometry(path: Path) -> tuple[dict[int, Node], dict[int, Element]]:
     nodes, elements = {}, {}
     with path.open(encoding="utf-8-sig", newline="") as stream:
         for row in csv.DictReader(stream):
+            if row["role"].startswith("bflp-internal"):
+                continue
             tag = int(row["tag"])
             if row["category"] == "node":
                 coordinates = dict(re.findall(r"([xyz])=([^\s]+)", row["details"]))
@@ -66,7 +68,8 @@ def read_geometry(path: Path) -> tuple[dict[int, Node], dict[int, Element]]:
                 nodes[tag] = Node(float(coordinates["x"]), float(coordinates["z"]),
                                   int(row["owner"]))
             elif row["category"] == "element":
-                connection = re.search(r"nodes=(\d+)\s+(\d+)", row["details"])
+                connection = (re.search(r"physical_nodes=(\d+)\s+(\d+)", row["details"])
+                              or re.search(r"nodes=(\d+)\s+(\d+)", row["details"]))
                 if connection is None:
                     raise ValueError(f"单元 {tag} 缺少端点信息")
                 elements[tag] = Element(int(connection[1]), int(connection[2]), row["role"])

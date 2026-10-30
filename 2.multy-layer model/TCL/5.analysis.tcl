@@ -26,7 +26,10 @@ set failed [catch {
     if {[llength $argv] == 10 && [lindex $argv 9] ne ""} {source [lindex $argv 9]}
     if {[llength $argv] >= 9 && [lindex $argv 8] >= 0} {set freeVibrationTime [lindex $argv 8]}
     # A negative analysisDt asks for the central parameter-file default.
-    if {$analysisDt < 0} {set analysisDt $analysisTimeStep}
+    if {$analysisDt < 0} {
+        set analysisDt $analysisTimeStep
+        if {$braceType eq "bflp" && $bflpFormulation eq "explicit"} {set analysisDt $bflpAnalysisTimeStep}
+    }
     if {$waveDt <= 0 || $analysisDt <= 0 || $groundScale < 0 || $motionPoints < 2} {error "Invalid ground-motion arguments"}
     validateParameters
     if {$minAnalysisDt > $analysisDt} {error "minAnalysisDt must not exceed analysisDt"}
@@ -40,8 +43,10 @@ set failed [catch {
     set braceInstallationStage [expr {$braceType eq "bflp" && $bflpInstallAfterGravity ? "after_gravity" : "before_gravity"}]
     csvRow $statusFile [list brace_installation_stage $braceInstallationStage]
     if {$braceType eq "bflp"} {
-        csvRow $statusFile {bflp_stop_material ElasticPPGap}
-        csvRow $statusFile {brace_material_source single_story_tcl}
+        csvRow $statusFile [list bflp_formulation $bflpFormulation]
+        csvRow $statusFile [list bflp_penalty_factor $bflp(penaltyFactor)]
+        csvRow $statusFile [list bflp_regularization_factor $bflp(regularizationFactor)]
+        csvRow $statusFile {brace_material_source bflp_tcl}
     }
     wipe
     model BasicBuilder -ndm 3 -ndf 6
@@ -167,11 +172,16 @@ set failed [catch {
         logTag recorder $recorderTag 0 absolute-acceleration "nodes=$floorLeftNodes dof=1 series=602; mm/s2"
         set recorderTag [recorder Element -file [file join $outputDir brace_force.out] -precision 12 -time -ele {*}$braceTags axialForce]
         logTag recorder $recorderTag 0 brace-force "elements=$braceTags; N; tension positive"
-        set recorderTag [recorder Element -file [file join $outputDir brace_deformation.out] -precision 12 -time -ele {*}$braceTags deformations]
-        logTag recorder $recorderTag 0 brace-deformation "elements=$braceTags; axial extension in mm"
+        if {$braceType eq "bflp" && $bflpFormulation eq "explicit"} {
+            set braceDeformationChannel [open [file join $outputDir brace_deformation.out] w]
+        } else {
+            set recorderTag [recorder Element -file [file join $outputDir brace_deformation.out] -precision 12 -time -ele {*}$braceTags deformations]
+            logTag recorder $recorderTag 0 brace-deformation "elements=$braceTags; axial extension in mm"
+        }
         set recorderTag [recorder Node -file [file join $outputDir base_reaction.out] -precision 12 -time -node 10101 10104 10149 -dof 1 reaction]
         logTag recorder $recorderTag 0 base-reaction "nodes=10101 10104 10149; dof=1; N"
         record
+        recordBraceDeformations
         system UmfPack
         integrator Newmark 0.5 0.25
         test NormDispIncr $testTolerance $maxIterations 0
@@ -188,6 +198,7 @@ set failed [catch {
         while {[getTime] < $targetTime-1.0e-9} {
             set dt [expr {min($transientControl(nextDt),$targetTime-[getTime])}]
             if {[transientStep $dt] != 0} {error "Transient analysis failed at t=[getTime] s (requested dt=$dt s); see adaptive_steps.csv"}
+            recordBraceDeformations
             set previous 0.0
             for {set i 0} {$i < $layer} {incr i} {
                 set current [nodeDisp [lindex $floorLeftNodes $i] 1]
@@ -206,6 +217,7 @@ set failed [catch {
     }
 } message options]
 finishTransientStepping $statusFile
+if {[info exists braceDeformationChannel]} {close $braceDeformationChannel; unset braceDeformationChannel}
 if {$failed} {
     csvRow $statusFile {status failed}
     csvRow $statusFile [list message $message]

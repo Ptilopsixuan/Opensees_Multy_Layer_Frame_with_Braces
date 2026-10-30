@@ -89,7 +89,7 @@ proc writeAnalysisResponseRows {globalFile braceFile step controlNode controlDof
         set controlDisp [nodeDisp $controlNode $controlDof]
         set appliedForce [supportReactionForce]
 
-        set braceDeformation [trussDeformation 301 302 $netDiagonalLength]
+        set braceDeformation [singleBraceDeformation 3002 301 302 $netDiagonalLength]
         set braceForceI [braceAxialForce 3002]
         set braceForceJ [braceAxialForce 3005]
         # Algebraic sum of the two BFLP brace element axialForce responses.
@@ -100,14 +100,46 @@ proc writeAnalysisResponseRows {globalFile braceFile step controlNode controlDof
         puts $braceFile "$step,3002+3005,$braceDeformation,$braceForce,$braceStrain"
         flush $globalFile
         flush $braceFile
+        writeBflpResponseRows $step $controlDisp $netDiagonalLength
         return
     }
 
     writeResponseRows $globalFile $braceFile $step $controlNode $controlDof 3002 301 302 $netDiagonalLength
 }
 
+proc singleBraceDeformation {tag ni nj length} {
+    global bflpNetworks
+    if {[info exists bflpNetworks($tag)]} {return [bflpNetworkDeformation2D $tag]}
+    return [trussDeformation $ni $nj $length]
+}
+
+proc writeBflpResponseRows {step controlDisp length} {
+    global bflpIndividualFile bflpLateralFile bflpBranchFile bflpNetworks
+    set horizontal 0.0
+    foreach row {{3002 301 302} {3005 304 303}} {
+        lassign $row tag ni nj
+        set deformation [singleBraceDeformation $tag $ni $nj $length]
+        set force [braceAxialForce $tag]
+        puts $bflpIndividualFile "$step,$tag,$deformation,$force,[expr {$deformation/$length}]"
+        set cosine [expr {([nodeCoord $nj 1]-[nodeCoord $ni 1])/$length}]
+        set horizontal [expr {$horizontal+$force*$cosine}]
+        if {[info exists bflpBranchFile]} {
+            set data $bflpNetworks($tag)
+            foreach name {ratchet steel bypass spring} {
+                set element [expr {$name eq "spring" ? $tag : [dict get $data $name]}]
+                set gauge [expr {$length*($name eq "bypass" ? 2.0 : 1.0)}]
+                lassign [eleResponse $element material stressStrain] stress strain
+                set tangent [lindex [eleResponse $element material tangent] 0]
+                puts $bflpBranchFile "$step,$tag,$name,$gauge,[lindex [eleResponse $element deformations] 0],[braceAxialForce $element],$stress,$strain,$tangent"
+            }
+        }
+    }
+    puts $bflpLateralFile "$step,$controlDisp,$horizontal"
+}
+
 # try Analysis
 proc analyzeOneStep {controlNode controlDof increment testTolerance maxIterations} {
+    global braceType bflpFormulation
     integrator DisplacementControl $controlNode $controlDof $increment
 
     set strategies [list \
@@ -116,6 +148,12 @@ proc analyzeOneStep {controlNode controlDof increment testTolerance maxIteration
         [list ModifiedNewton [expr {$testTolerance * 10.0}] [expr {$maxIterations * 3}]] \
         [list KrylovNewton [expr {$testTolerance * 10.0}] [expr {$maxIterations * 3}]] \
     ]
+    if {$braceType eq "bflp" && $bflpFormulation eq "explicit"} {
+        set strategies [list \
+            [list NewtonLineSearch $testTolerance $maxIterations] \
+            [list Newton $testTolerance $maxIterations] \
+            [list KrylovNewton $testTolerance $maxIterations]]
+    }
 
     set ok -1
     foreach strategy $strategies {

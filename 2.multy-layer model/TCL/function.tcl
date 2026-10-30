@@ -121,7 +121,12 @@ proc validateParameters {} {
     foreach name {baseRotationFixed gravityBaseRotationFixed bflpInstallAfterGravity} {
         if {[set ::$name] ni {0 1}} {error "$name must be 0 or 1"}
     }
-    foreach name {analysisTimeStep gravityTestTolerance testTolerance minAnalysisDt} {
+    if {$::bflpFormulation ni {explicit series}} {error "bflpFormulation must be explicit or series"}
+    if {![string is integer -strict $::bflpMaxIterations] || $::bflpMaxIterations < 1} {error "bflpMaxIterations must be a positive integer"}
+    foreach name {penaltyFactor regularizationFactor} {
+        if {$::bflp($name) <= 0} {error "bflp($name) must be positive"}
+    }
+    foreach name {analysisTimeStep bflpAnalysisTimeStep gravityTestTolerance testTolerance minAnalysisDt} {
         if {[set ::$name] <= 0} {error "$name must be positive"}
     }
     foreach name {maxSubdivisions warningMaxSubdivisions stepRecoverySteps} {
@@ -135,7 +140,7 @@ proc validateParameters {} {
 # committed end displacements at creation and measures subsequent strain from them.
 # Keep the frame's committed displacements, material history and P-Delta forces.
 proc addBraceCore {tag story direction lower upper nominalLength h theta Fy stage} {
-    global braceType braceTags braceLengths braceInfoRows
+    global braceType braceTags braceLengths braceInfoRows bflpFormulation
     set L $nominalLength
     set dx [expr {[nodeCoord $upper 1]-[nodeCoord $lower 1]}]
     if {$stage eq "after_gravity"} {
@@ -151,8 +156,12 @@ proc addBraceCore {tag story direction lower upper nominalLength h theta Fy stag
     # N and the other design inputs remain based on the specified story geometry;
     # strain thresholds use the actual installed core length.
     lassign [make_${braceType} $Fy $tag $L $h $theta] area materialTag
-    element truss $tag $lower $upper $area $materialTag -doRayleigh 1
-    logTag element $tag $story brace-$direction "nodes=$lower $upper material=$materialTag area=$area length=$L installation=$stage cosX=[expr {$dx/$L}]"
+    if {$braceType eq "bflp" && $bflpFormulation eq "explicit"} {
+        addBflpNetwork $tag $story $direction $lower $upper $area $L $stage
+    } else {
+        element truss $tag $lower $upper $area $materialTag -doRayleigh 1
+        logTag element $tag $story brace-$direction "nodes=$lower $upper material=$materialTag area=$area length=$L installation=$stage cosX=[expr {$dx/$L}]"
+    }
     lappend braceTags $tag
     lappend braceLengths $L
     lappend braceInfoRows [list $tag $story $direction $lower $upper $L $area $materialTag $Fy $stage $nominalLength [expr {$dx/$L}]]
@@ -188,7 +197,7 @@ proc installDeferredBraces {} {
     set maxDeformation 0.0
     foreach tag $braceTags {
         set maxForce [expr {max($maxForce,abs([lindex [eleResponse $tag axialForce] 0]))}]
-        set maxDeformation [expr {max($maxDeformation,abs([lindex [eleResponse $tag deformations] 0]))}]
+        set maxDeformation [expr {max($maxDeformation,abs([braceDeformation $tag]))}]
     }
     if {$maxForce > 1.0 || $maxDeformation > 1.0e-6} {
         error "BFLP stress-free installation check failed: force=$maxForce N, deformation=$maxDeformation mm"
@@ -220,15 +229,40 @@ proc writePeriods {path eigenvalues} {
 
 # BFLP 在重力后两根支撑可能同时进入柔软受压分支，保存其实际状态。
 proc writeBraceState {path tags} {
+    global bflpNetworks
     set channel [open $path w]
     csvRow $channel {element axial_force_N deformation_mm stress_MPa strain tangent_MPa}
     foreach tag $tags {
-        lassign [eleResponse $tag material stressStrain] stress strain
+        if {[info exists bflpNetworks($tag)]} {
+            set data $bflpNetworks($tag)
+            set stress [expr {[lindex [eleResponse $tag axialForce] 0]/[dict get $data area]}]
+            set strain [expr {[braceDeformation $tag]/[dict get $data length]}]
+            set tangent [bflpNetworkTangent $tag]
+        } else {
+            lassign [eleResponse $tag material stressStrain] stress strain
+            set tangent [lindex [eleResponse $tag material tangent] 0]
+        }
         csvRow $channel [list $tag [lindex [eleResponse $tag axialForce] 0] \
-            [lindex [eleResponse $tag deformations] 0] $stress $strain \
-            [lindex [eleResponse $tag material tangent] 0]]
+            [braceDeformation $tag] $stress $strain $tangent]
     }
     close $channel
+}
+
+proc braceDeformation {tag} {
+    global bflpNetworks
+    if {[info exists bflpNetworks($tag)]} {return [bflpNetworkDeformation $tag]}
+    return [lindex [eleResponse $tag deformations] 0]
+}
+
+# The representative element of an explicit network records its axial force.
+# Total extension must instead be projected between the physical endpoints.
+proc recordBraceDeformations {} {
+    global braceDeformationChannel braceTags
+    if {![info exists braceDeformationChannel]} {return}
+    set row [list [format %.12g [getTime]]]
+    foreach tag $braceTags {lappend row [format %.12g [braceDeformation $tag]]}
+    puts $braceDeformationChannel [join $row " "]
+    flush $braceDeformationChannel
 }
 
 # logFile captures native material diagnostics even when analyze returns 0.
@@ -274,11 +308,18 @@ proc transientEvent {event dt nextDt strategy code warnings} {
 # pretending that setTime can undo material history or recorder output.
 proc transientStep {dt} {
     global testTolerance maxIterations maxSubdivisions minAnalysisDt stepRecoverySteps transientControl
+    global braceType bflpFormulation bflpMaxIterations
+    set iterations $maxIterations
+    set strategies {{KrylovNewton} {KrylovNewton -maxDim 4} {NewtonLineSearch}}
+    if {$braceType eq "bflp" && $bflpFormulation eq "explicit"} {
+        set iterations $bflpMaxIterations
+        set strategies {{Newton} {NewtonLineSearch} {KrylovNewton}}
+    }
     set hadFailure 0
     set warnings 0
     for {set depth 0} {1} {incr depth} {
-        test NormDispIncr $testTolerance $maxIterations 0
-        foreach strategy {{KrylovNewton} {KrylovNewton -maxDim 4} {NewtonLineSearch}} {
+        test NormDispIncr $testTolerance $iterations 0
+        foreach strategy $strategies {
             algorithm {*}$strategy
             set ok [analyze 1 $dt]
             set attemptWarnings [transientWarnings]
