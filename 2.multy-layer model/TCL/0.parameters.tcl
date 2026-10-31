@@ -91,7 +91,9 @@ set baseRotationFixed 0
 set gravityBaseRotationFixed 0
 # 1: install BFLP trusses stress-free after frame gravity equilibrium.
 # Brace-end rigid arms remain attached during gravity; 0 keeps one-stage construction.
-set bflpInstallAfterGravity 0
+# Default to a fresh brace reference at the gravity-deformed frame geometry.
+# Frame gravity forces/displacements remain; internal disc-spring preload is retained.
+set bflpInstallAfterGravity 1
 # Explicit internal equilibrium avoids Series/ReinforcingSteel rollback errors
 # in OpenSees 3.0.0. "series" retains the original material assembly.
 set bflpFormulation explicit
