@@ -16,9 +16,35 @@ OUTPUT_ROOT = CURRENT_DIR / "output"
 DEFAULT_CASE_NAME = "bflp"
 CASE_NAME = DEFAULT_CASE_NAME
 CASE_LABEL = CASE_NAME.upper()
+DEFAULT_X_AXIS = "story_drift"
+X_AXIS_LABELS = {
+    "brace_strain": "Brace axial strain (%)",
+    "story_drift": "Story drift ratio (%)",
+}
 
 
-def load_brace_history(case_name: str, output_root: Path = OUTPUT_ROOT) -> dict[str, list[tuple[float, float]]]:
+def frame_height_mm(case_dir: Path) -> float:
+    with (case_dir / "frame_nodes.csv").open(newline="", encoding="utf-8") as stream:
+        elevations = [float(row["y_mm"]) for row in csv.DictReader(stream)]
+    height = max(elevations) - min(elevations)
+    if not 0 < height < float("inf"):
+        raise ValueError(f"Invalid frame height in {case_dir / 'frame_nodes.csv'}")
+    return height
+
+
+def story_drift_by_step(case_dir: Path) -> dict[str, float]:
+    height = frame_height_mm(case_dir)
+    with (case_dir / "global_force_displacement.csv").open(newline="", encoding="utf-8") as stream:
+        return {row["step"].strip(): float(row["control_disp_mm"]) / height * 100
+                for row in csv.DictReader(stream)}
+
+
+def load_brace_history(case_name: str, output_root: Path = OUTPUT_ROOT,
+                       x_axis: str | None = None) -> dict[str, list[tuple[float, float]]]:
+    """Load force histories with raw axial displacement or the selected percentage axis."""
+    if x_axis is not None and x_axis not in X_AXIS_LABELS:
+        raise ValueError(f"Unknown x-axis: {x_axis}")
+    drift = story_drift_by_step(output_root / case_name) if x_axis == "story_drift" else {}
     csv_path = output_root / case_name / "brace_force_displacement.csv"
     if not csv_path.exists():
         raise FileNotFoundError(f"Missing result file: {csv_path}")
@@ -27,6 +53,10 @@ def load_brace_history(case_name: str, output_root: Path = OUTPUT_ROOT) -> dict[
     with csv_path.open(newline="", encoding="utf-8") as csv_file:
         reader = csv.DictReader(csv_file)
         required_columns = {"brace_tag", "brace_deformation_mm", "brace_force_N"}
+        if x_axis == "story_drift":
+            required_columns.add("step")
+        elif x_axis == "brace_strain":
+            required_columns.add("brace_strain")
         missing_columns = required_columns - set(reader.fieldnames or [])
         if missing_columns:
             missing = ", ".join(sorted(missing_columns))
@@ -34,28 +64,36 @@ def load_brace_history(case_name: str, output_root: Path = OUTPUT_ROOT) -> dict[
 
         for row in reader:
             brace_tag = row["brace_tag"].strip()
-            deformation_mm = float(row["brace_deformation_mm"])
+            if x_axis == "story_drift":
+                step = row["step"].strip()
+                if step not in drift:
+                    raise ValueError(f"Missing analysis step {step} in {csv_path.parent / 'global_force_displacement.csv'}")
+                x_value = drift[step]
+            elif x_axis == "brace_strain":
+                x_value = float(row["brace_strain"]) * 100
+            else:
+                x_value = float(row["brace_deformation_mm"])
             force_kn = float(row["brace_force_N"]) / 1000.0
-            histories[brace_tag].append((deformation_mm, force_kn))
+            histories[brace_tag].append((x_value, force_kn))
 
     if not histories:
         raise ValueError(f"No brace history rows found in {csv_path}")
     return histories
 
 
-def plot_brace_hysteresis(brace_length: float, case_name: str = CASE_NAME,
-                          output_root: Path = OUTPUT_ROOT) -> Path:
-    histories = load_brace_history(case_name, output_root)
+def plot_brace_hysteresis(case_name: str = CASE_NAME, output_root: Path = OUTPUT_ROOT,
+                          x_axis: str = DEFAULT_X_AXIS) -> Path:
+    histories = load_brace_history(case_name, output_root, x_axis)
 
     fig, ax = plt.subplots(figsize=(7, 5), constrained_layout=True)
     colors = ("#2b6cb0", "#c23b22", "#2f855a", "#efe63a", "#805ad5")
 
     for index, (brace_tag, history) in enumerate(sorted(histories.items())):
-        deformation_strain = [point[0] / brace_length * 100 for point in history]
+        x_percent = [point[0] for point in history]
         force_kn = [point[1] for point in history]
         label = f"{case_name.upper()} brace {brace_tag}"
         ax.plot(
-            deformation_strain,
+            x_percent,
             force_kn,
             color=colors[index % len(colors)],
             linewidth=1.15,
@@ -64,7 +102,7 @@ def plot_brace_hysteresis(brace_length: float, case_name: str = CASE_NAME,
 
     ax.axhline(0.0, color="#888888", linewidth=0.8)
     ax.axvline(0.0, color="#888888", linewidth=0.8)
-    ax.set_xlabel("Brace axial strain (%)")
+    ax.set_xlabel(X_AXIS_LABELS[x_axis])
     ax.set_ylabel("Brace axial force (kN)")
     ax.set_title("Brace hysteresis")
     ax.grid(True, color="#dddddd", linewidth=0.6)
@@ -74,24 +112,25 @@ def plot_brace_hysteresis(brace_length: float, case_name: str = CASE_NAME,
     fig.savefig(output_path, dpi=180)
     plt.close(fig)
     if case_name == "bflp":
-        plot_bflp_branches(output_root / case_name)
+        plot_bflp_branches(output_root / case_name, x_axis)
     return output_path
 
 
-def plot_bflp_branches(case_dir: Path) -> None:
+def plot_bflp_branches(case_dir: Path, x_axis: str = DEFAULT_X_AXIS) -> None:
     """Show individual axial forces and the summed horizontal brace resistance."""
     individual = case_dir / "brace_individual_response.csv"
     combined = case_dir / "bflp_combined_hysteresis.csv"
     if individual.exists():
+        drift = story_drift_by_step(case_dir) if x_axis == "story_drift" else {}
         histories = defaultdict(list)
         with individual.open(newline="", encoding="utf-8") as stream:
             for row in csv.DictReader(stream):
-                histories[row["brace_tag"]].append((float(row["brace_strain"])*100,
-                                                     float(row["brace_force_N"])/1000))
+                x_value = drift[row["step"].strip()] if x_axis == "story_drift" else float(row["brace_strain"])*100
+                histories[row["brace_tag"]].append((x_value, float(row["brace_force_N"])/1000))
         fig, ax = plt.subplots(figsize=(7, 5), constrained_layout=True)
         for tag, values in histories.items():
             ax.plot([x for x, _ in values], [y for _, y in values], lw=1, label=f"Brace {tag}")
-        ax.set(xlabel="Axial strain (%)", ylabel="Axial force (kN)", title="BFLP: individual diagonal responses")
+        ax.set(xlabel=X_AXIS_LABELS[x_axis], ylabel="Axial force (kN)", title="BFLP: individual diagonal responses")
         ax.legend(frameon=False)
         ax.grid(alpha=.25)
         fig.savefig(case_dir / "bflp_axial_hysteresis.png", dpi=180)
@@ -99,10 +138,11 @@ def plot_bflp_branches(case_dir: Path) -> None:
     if combined.exists():
         with combined.open(newline="", encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream))
+        height = frame_height_mm(case_dir)
         fig, ax = plt.subplots(figsize=(7, 5), constrained_layout=True)
-        ax.plot([float(row["story_displacement_mm"]) for row in rows],
+        ax.plot([float(row["story_displacement_mm"])/height*100 for row in rows],
                 [float(row["projected_resistance_N"])/1000 for row in rows], color="teal", lw=1)
-        ax.set(xlabel="Story displacement (mm)", ylabel="Sum of brace horizontal forces (kN)",
+        ax.set(xlabel=X_AXIS_LABELS["story_drift"], ylabel="Sum of brace horizontal forces (kN)",
                title="BFLP: combined horizontal response")
         ax.grid(alpha=.25)
         fig.savefig(case_dir / "bflp_combined_hysteresis.png", dpi=180)
@@ -113,10 +153,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Plot single-story brace hysteresis.")
     parser.add_argument("case_name", nargs="?", default=DEFAULT_CASE_NAME)
     parser.add_argument("--output-root", type=Path, default=OUTPUT_ROOT)
+    parser.add_argument("--x-axis", choices=tuple(X_AXIS_LABELS), default=DEFAULT_X_AXIS)
     args = parser.parse_args()
-    h = 5490
-    w = 9140
-    diagonal_length = (h**2 + w**2) ** 0.5
-    net_diagonal_length = diagonal_length - 2.0 * 400.0
-    saved_path = plot_brace_hysteresis(net_diagonal_length, args.case_name, args.output_root.resolve())
+    saved_path = plot_brace_hysteresis(args.case_name, args.output_root.resolve(), args.x_axis)
     print(f"Saved brace hysteresis figure to {saved_path}")

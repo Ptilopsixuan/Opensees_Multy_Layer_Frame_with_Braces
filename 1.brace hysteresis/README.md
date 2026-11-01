@@ -16,6 +16,8 @@ python "1.brace hysteresis/PY/run.py"
 
 运行顺序：先完成五种支撑的计算、各自滞回图和总体对比图，再从已完成计算导出的节点与单元数据绘制两张框架布置图，最后重新计算 BFLP 的 Series 与显式网络两种方法并生成对比图。无需另外运行 `compare.py` 或 `plot_frame_geometry.py`。
 
+全部滞回图默认以层间位移角（%）为横坐标，包括各支撑图、五类对比图、BFLP 单根响应、合成响应及方法对比图。层间位移角按每个计算步的层间水平位移除以本次模型实际层高计算，并按步号与支撑力对应。
+
 ## PY 文件夹
 
 | 文件 | 用途 |
@@ -66,6 +68,6 @@ BFLP 两种方法的独立计算数据、日志及实际使用的 Tcl 副本保�
 python "1.brace hysteresis/PY/run.py" --yield-force 800000 --output "1.brace hysteresis/output_800kN"
 ```
 
-`--yield-force` 同时用于主要计算和 BFLP 方法对比；`--output` 指定全部结果的根目录。`--braces brb bflp` 仅计算指定类型，并生成适用的图；`--bflp-formulation series` 切换主要 BFLP 计算的方法，方法对比仍计算两种形式；`--x-axis brace_strain` 将总体滞回对比图横轴切换为支撑应变，默认是层间位移角。`--no-plots` 只进行所选支撑的主要计算，跳过全部绘图及额外的 BFLP 方法对比。
+`--yield-force` 同时用于主要计算和 BFLP 方法对比；`--output` 指定全部结果的根目录。`--braces brb bflp` 仅计算指定类型，并生成适用的图；`--bflp-formulation series` 切换主要 BFLP 计算的方法，方法对比仍计算两种形式；`--x-axis brace_strain` 将各支撑图（含 BFLP 单根响应图）及五类对比图横轴切换为支撑轴向形变率，默认是层间位移角。BFLP 合成水平响应及两种方法对比图使用层间位移角。`--no-plots` 只进行所选支撑的主要计算，跳过全部绘图及额外的 BFLP 方法对比。
 
 重复运行会更新同名结果。

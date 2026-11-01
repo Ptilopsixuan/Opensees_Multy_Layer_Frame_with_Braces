@@ -42,7 +42,7 @@ def run_case(args: argparse.Namespace, case_name: str) -> None:
         raise RuntimeError(f"{case_name} did not complete; see {log_path}")
     if not args.no_plots:
         from plot_brace_hysteresis import plot_brace_hysteresis
-        plot_brace_hysteresis(float(status["brace_length_mm"]), case_name, args.output.resolve())
+        plot_brace_hysteresis(case_name, args.output.resolve(), args.x_axis)
     print(f"{case_name}: completed ({status['accepted_steps']} accepted steps)", flush=True)
 
 

@@ -12,6 +12,8 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
+from plot_brace_hysteresis import frame_height_mm
+
 # Resolve from the script location, independently of the launch directory.
 MODEL = Path(__file__).resolve().parents[1]
 ROOT = MODEL.parent
@@ -100,6 +102,9 @@ def compare_methods(output_root=OUTPUT_ROOT, yield_force=700e3, opensees=EXE):
         new_case,old_case=new_future.result(),old_future.result()
     new,_,new_metrics=metrics(new_case)
     old,_,old_metrics=metrics(old_case)
+    height = frame_height_mm(new_case)
+    if height != frame_height_mm(old_case):
+        raise RuntimeError('BFLP formulations used different frame heights')
     targets = np.atleast_1d(np.loadtxt(new_case/'loading_targets.csv', delimiter=',', skiprows=1))
     old_targets = np.atleast_1d(np.loadtxt(old_case/'loading_targets.csv', delimiter=',', skiprows=1))
     if not np.array_equal(targets, old_targets):
@@ -139,13 +144,13 @@ def compare_methods(output_root=OUTPUT_ROOT, yield_force=700e3, opensees=EXE):
     plt.rcParams.update({'font.family':'Microsoft YaHei','axes.unicode_minus':False,'font.size':10})
     fig,axes=plt.subplots(1,2,figsize=(11,4.5),layout='constrained')
     for data,label,color,style in [(old,'原 Series','#df8334','-'),(new,'新显式网络','#246ba0','--')]:
-        axes[0].plot(data['story_displacement_mm'],data['projected_resistance_N']/1000,
+        axes[0].plot(data['story_displacement_mm']/height*100,data['projected_resistance_N']/1000,
                      color=color,ls=style,lw=1.15,label=label)
-    axes[0].set(xlabel='层间水平位移（mm）',ylabel='双撑合成水平力（kN）',title='相同参数、0.25 mm 最大步长')
+    axes[0].set(xlabel='层间位移角（%）',ylabel='双撑合成水平力（kN）',title='相同参数、0.25 mm 最大步长')
     axes[0].legend()
     for j,(x,n,o) in enumerate(interpolated):
-        axes[1].plot(x,(n-o)/1000,lw=.8,color=plt.cm.viridis(j/max(1,len(interpolated)-1)),alpha=.9)
-    axes[1].set(xlabel='层间水平位移（mm）',ylabel='新方法 − 原方法（kN）',title='按每个加载段对齐后的力差')
+        axes[1].plot(x/height*100,(n-o)/1000,lw=.8,color=plt.cm.viridis(j/max(1,len(interpolated)-1)),alpha=.9)
+    axes[1].set(xlabel='层间位移角（%）',ylabel='新方法 − 原方法（kN）',title='按每个加载段对齐后的力差')
     for ax in axes: ax.grid(alpha=.2)
     figure_path = output_root/'bflp_formulation_comparison.png'
     fig.savefig(figure_path,dpi=180)
