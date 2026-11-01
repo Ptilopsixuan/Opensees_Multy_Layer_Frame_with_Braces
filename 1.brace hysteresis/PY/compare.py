@@ -1,4 +1,5 @@
-"""Run the BFLP Series/explicit comparison and save it under the model's output."""
+"""Compare BFLP Series and explicit models using the same numerical settings."""
+import argparse
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import csv
@@ -11,15 +12,16 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-ROOT = Path(__file__).resolve().parents[2]
-MODEL = ROOT / '1.brace hysteresis'
-OUT = MODEL / 'output/bflp_formulation_comparison'
+# Resolve from the script location, independently of the launch directory.
+MODEL = Path(__file__).resolve().parents[1]
+ROOT = MODEL.parent
+OUTPUT_ROOT = MODEL / 'output'
 CURRENT = MODEL / 'TCL'
 EXE = ROOT / 'OpenSeesChuckv2.exe'
 
 
-def run(formulation):
-    model = OUT / formulation
+def run(formulation, comparison_dir, yield_force, opensees):
+    model = comparison_dir / formulation
     tcl = model / 'TCL'
     shutil.copytree(CURRENT, tcl, dirs_exist_ok=True)
     (model/'output/bflp/status.csv').unlink(missing_ok=True)
@@ -39,15 +41,17 @@ def run(formulation):
         ([nodeDisp $nj 2]-[nodeDisp $ni 2])*([nodeCoord $nj 2]-[nodeCoord $ni 2])/$length}]''')
         path.write_text(source, encoding='utf-8')
     with (model / 'opensees.log').open('w', encoding='utf-8') as log:
-        result = subprocess.run([str(EXE), str(tcl/'4.analysis.tcl'), 'bflp', '700000',
+        result = subprocess.run([str(opensees), str(tcl/'4.analysis.tcl'), 'bflp', str(yield_force),
                                  str(model/'output'), formulation], cwd=ROOT, stdout=log,
                                 stderr=subprocess.STDOUT, timeout=60)
     case = model/'output/bflp'
-    with (case/'status.csv').open(newline='') as stream:
-        status = {r['key']:r['value'] for r in csv.DictReader(stream)}
+    status = {}
+    if (case/'status.csv').is_file():
+        with (case/'status.csv').open(newline='', encoding='utf-8') as stream:
+            status = {r['key']:r['value'] for r in csv.DictReader(stream)}
     if result.returncode or status.get('status') != 'completed':
         raise RuntimeError(f'{formulation}: incomplete; see {model / "opensees.log"}')
-    print(formulation, status, flush=True)
+    print(f'BFLP {formulation}: completed ({status["accepted_steps"]} accepted steps)', flush=True)
     return case
 
 
@@ -55,16 +59,16 @@ def load(case, filename):
     return np.genfromtxt(case/filename, delimiter=',', names=True)
 
 
-def bounds(data):
+def bounds(data, targets):
     indices = [0]
     u = data['story_displacement_mm']
-    for drift in [.005, .01, .015, .02, .025, .03]:
-        for target in [5490*drift, -5490*drift, 0]:
-            hits = np.flatnonzero((np.arange(len(u)) > indices[-1]) & (abs(u-target)<1e-7))
-            if not len(hits):
-                raise AssertionError(f'Missing target {target}')
-            indices.append(int(hits[0]))
-    assert indices[-1] == len(u)-1
+    for target in targets:
+        hits = np.flatnonzero((np.arange(len(u)) > indices[-1]) & (abs(u-target)<1e-7))
+        if not len(hits):
+            raise RuntimeError(f'Missing loading target {target}')
+        indices.append(int(hits[0]))
+    if indices[-1] != len(u)-1:
+        raise RuntimeError('Comparison did not reach the final loading target')
     return indices
 
 
@@ -84,17 +88,25 @@ def metrics(case):
     return data,individual,result
 
 
-def main():
-    OUT.mkdir(parents=True, exist_ok=True)
+def compare_methods(output_root=OUTPUT_ROOT, yield_force=700e3, opensees=EXE):
+    output_root = Path(output_root).resolve()
+    opensees = Path(opensees).resolve()
+    comparison_dir = output_root / 'bflp' / 'formulation_comparison'
+    comparison_dir.mkdir(parents=True, exist_ok=True)
+    print('Comparing BFLP Series and explicit formulations...', flush=True)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        new_future=pool.submit(run,'explicit')
-        old_future=pool.submit(run,'series')
+        new_future=pool.submit(run,'explicit',comparison_dir,yield_force,opensees)
+        old_future=pool.submit(run,'series',comparison_dir,yield_force,opensees)
         new_case,old_case=new_future.result(),old_future.result()
-    new,new_ind,new_metrics=metrics(new_case)
-    old,old_ind,old_metrics=metrics(old_case)
-    bn,bo=bounds(new),bounds(old)
+    new,_,new_metrics=metrics(new_case)
+    old,_,old_metrics=metrics(old_case)
+    targets = np.atleast_1d(np.loadtxt(new_case/'loading_targets.csv', delimiter=',', skiprows=1))
+    old_targets = np.atleast_1d(np.loadtxt(old_case/'loading_targets.csv', delimiter=',', skiprows=1))
+    if not np.array_equal(targets, old_targets):
+        raise RuntimeError('BFLP formulations used different loading targets')
+    bn,bo=bounds(new,targets),bounds(old,targets)
     interpolated=[]
-    for j in range(18):
+    for j in range(len(targets)):
         nn=new[bn[j]:bn[j+1]+1]; oo=old[bo[j]:bo[j+1]+1]
         x=np.linspace(nn['story_displacement_mm'][0],nn['story_displacement_mm'][-1],1001)
         values=[]
@@ -113,18 +125,17 @@ def main():
         old_value,new_value=old_metrics[name],new_metrics[name]
         rows.append({'metric':name,'old_series':old_value,'new_explicit':new_value,
                      'change_percent':(new_value/old_value-1)*100})
-    with (OUT/'metrics.csv').open('w',newline='',encoding='utf-8') as stream:
+    with (comparison_dir/'metrics.csv').open('w',newline='',encoding='utf-8') as stream:
         writer=csv.DictWriter(stream,fieldnames=list(rows[0]))
         writer.writeheader();writer.writerows(rows)
-    summary={'conditions':{'Fy_N':700000,'drift_levels_percent':[.5,1,1.5,2,2.5,3],
+    summary={'conditions':{'Fy_N':yield_force,'loading_targets_mm':targets.tolist(),
                           'maximum_step_mm':.25,'minimum_step_mm':.0025,'NormDispIncr_tolerance':1e-7,
                           'algorithms':['NewtonLineSearch','Newton','KrylovNewton'],
                           'penalty_factor':10000,'regularization_factor':10000,
                           'comparison_axial_deformation':'initial-axis projection in both models'},
              'metrics':rows,'curve_error':error}
-    (OUT/'comparison.json').write_text(json.dumps(summary,indent=2),encoding='utf-8')
-    for row in rows: print(row)
-    print(error)
+    (comparison_dir/'comparison.json').write_text(json.dumps(summary,indent=2),encoding='utf-8')
+    print(f'BFLP maximum force difference: {error["maximum_force_difference_kN"]:.3f} kN', flush=True)
     plt.rcParams.update({'font.family':'Microsoft YaHei','axes.unicode_minus':False,'font.size':10})
     fig,axes=plt.subplots(1,2,figsize=(11,4.5),layout='constrained')
     for data,label,color,style in [(old,'原 Series','#df8334','-'),(new,'新显式网络','#246ba0','--')]:
@@ -133,23 +144,26 @@ def main():
     axes[0].set(xlabel='层间水平位移（mm）',ylabel='双撑合成水平力（kN）',title='相同参数、0.25 mm 最大步长')
     axes[0].legend()
     for j,(x,n,o) in enumerate(interpolated):
-        axes[1].plot(x,(n-o)/1000,lw=.8,color=plt.cm.viridis((j//3)/6),alpha=.9)
+        axes[1].plot(x,(n-o)/1000,lw=.8,color=plt.cm.viridis(j/max(1,len(interpolated)-1)),alpha=.9)
     axes[1].set(xlabel='层间水平位移（mm）',ylabel='新方法 − 原方法（kN）',title='按每个加载段对齐后的力差')
     for ax in axes: ax.grid(alpha=.2)
-    fig.savefig(OUT/'hysteresis_comparison.png',dpi=180)
+    figure_path = output_root/'bflp_formulation_comparison.png'
+    fig.savefig(figure_path,dpi=180)
     plt.close(fig)
-    notes='''# BFLP 显式网络与原 Series 的同工况对比
+    return figure_path
 
-从项目根目录运行 `python "1.brace hysteresis/tests/compare.py"` 可复现本目录结果。脚本直接使用正式 Tcl 代码的 `series` 与 `explicit` 模式，不依赖历史诊断目录。生产模型和既有默认算例结果不被修改。
 
-对比使用当前 Tcl 源文件的独立副本，统一最大步长 0.25 mm、最小步长 0.0025 mm、算法顺序 NewtonLineSearch/Newton/KrylovNewton 与 NormDispIncr 1e-7。材料参数保持不变，Fy=700 kN，原有 10000 系数，完成 ±0.5%～±3% 单次分级循环。两种方法各自允许失败缩步，因此按每个单调加载段的层间位移插值对齐，不按行号相减。
-
-两种方法的轴向变形均取实际端点位移在初始轴线上的投影，避免原 Series 后处理使用几何长度增量造成定义差异。此项仅改变本目录副本的输出计算，不改变求解。`horizontal_loop_integral_kJ` 为 ∫H du，`sum_axial_work_kJ` 为两根支撑 ∑∫F dΔ；后者是累计轴向功，包含终态储能，不能全部解释为纯耗散能。
-
-`explicit/`、`series/` 分别保存实际运行的 Tcl 副本、日志及响应。`metrics.csv` 与 `comparison.json` 保存指标和误差，`hysteresis_comparison.png` 展示叠加曲线及逐加载段差值。重新运行脚本会更新本目录结果。此处结论仅针对当前单层循环，不代表多层地震时程差异。
-'''
-    (OUT/'README.md').write_text(notes,encoding='utf-8')
-    print(f'Saved comparison: {OUT}')
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output-root', type=Path, default=OUTPUT_ROOT)
+    parser.add_argument('--yield-force', type=float, default=700e3)
+    parser.add_argument('--opensees', type=Path, default=EXE)
+    args = parser.parse_args()
+    if not 0 < args.yield_force < float('inf'):
+        parser.error('--yield-force must be finite and positive')
+    if not args.opensees.is_file():
+        parser.error(f'OpenSees executable not found: {args.opensees}')
+    print(f'Saved: {compare_methods(args.output_root, args.yield_force, args.opensees)}')
 
 
 if __name__=='__main__': main()

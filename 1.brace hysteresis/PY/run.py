@@ -1,4 +1,4 @@
-"""Run the single-story cyclic examples and plot only completed results."""
+"""Run cyclic analyses, hysteresis plots, frame layouts and the BFLP comparison."""
 from __future__ import annotations
 
 import argparse
@@ -14,6 +14,7 @@ BRACE_HYSTERESIS_DIR = PROJECT_ROOT / "1.brace hysteresis"
 TCL_EXE = PROJECT_ROOT / "OpenSeesChuckv2.exe"
 TCL_SCRIPT = BRACE_HYSTERESIS_DIR / "TCL" / "4.analysis.tcl"
 BRACES = ("brb", "csc", "tsc", "lpsc", "bflp")
+DEFAULT_YIELD_FORCE = 700e3  # N
 
 
 def run_case(args: argparse.Namespace, case_name: str) -> None:
@@ -48,12 +49,13 @@ def run_case(args: argparse.Namespace, case_name: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--braces", nargs="+", choices=BRACES, default=BRACES)
-    parser.add_argument("--yield-force", type=float, default=700e3, help="Yield force of each brace, N")
+    parser.add_argument("--yield-force", type=float, default=DEFAULT_YIELD_FORCE, help="Yield force of each brace, N")
     parser.add_argument("--bflp-formulation", choices=("explicit", "series"), default="explicit")
     parser.add_argument("--output", type=Path, default=BRACE_HYSTERESIS_DIR / "output")
     parser.add_argument("--opensees", type=Path, default=TCL_EXE)
     parser.add_argument("--x-axis", choices=("brace_strain", "story_drift"), default="story_drift")
-    parser.add_argument("--no-plots", action="store_true")
+    parser.add_argument("--no-plots", action="store_true",
+                        help="Run only the selected analyses; skip plots and the extra BFLP comparison")
     args = parser.parse_args()
     if not 0 < args.yield_force < float("inf"):
         parser.error("--yield-force must be finite and positive")
@@ -65,6 +67,19 @@ def main() -> None:
         from plot_brace_comparison import plot_brace_comparison
         path = plot_brace_comparison(tuple(args.braces), args.x_axis, args.output.resolve())
         print(f"Saved: {path}")
+    if not args.no_plots:
+        # Geometry is read from the completed analyses above.
+        from plot_frame_geometry import plot_frame_geometry
+        single_diagonal = next((brace for brace in args.braces if brace != "bflp"), None)
+        if single_diagonal:
+            path = plot_frame_geometry(single_diagonal, args.output.resolve())
+            print(f"Saved: {path}")
+        if "bflp" in args.braces:
+            path = plot_frame_geometry("bflp", args.output.resolve())
+            print(f"Saved: {path}")
+            from compare import compare_methods
+            path = compare_methods(args.output.resolve(), args.yield_force, args.opensees.resolve())
+            print(f"Saved: {path}")
 
 
 if __name__ == "__main__":

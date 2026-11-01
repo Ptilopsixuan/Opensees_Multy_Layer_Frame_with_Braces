@@ -19,6 +19,38 @@ proc addElasticBeamColumn {tag nodeI nodeJ area elasticModulus inertia transfTag
     element elasticBeamColumn $tag $nodeI $nodeJ $area [expr {$elasticModulus * $stiffnessFactor}] $inertia $transfTag
 }
 
+# Export physical geometry, mapping explicit BFLP networks to their real endpoints.
+proc writeFrameGeometry {outputDir} {
+    global bflpNetworks
+    set internalNodes {}
+    foreach tag [array names bflpNetworks] {
+        foreach name {a b proxy} {
+            lappend internalNodes [dict get $bflpNetworks($tag) $name]
+        }
+    }
+    set nodeFile [open [file join $outputDir frame_nodes.csv] w]
+    puts $nodeFile "node_tag,x_mm,y_mm"
+    foreach tag [lsort -integer [getNodeTags]] {
+        if {$tag in $internalNodes} {continue}
+        puts $nodeFile "$tag,[nodeCoord $tag 1],[nodeCoord $tag 2]"
+    }
+    close $nodeFile
+
+    set elementFile [open [file join $outputDir frame_elements.csv] w]
+    puts $elementFile "element_tag,node_i,node_j"
+    foreach tag [lsort -integer [getEleTags]] {
+        if {[info exists bflpNetworks($tag)]} {
+            set nodeI [dict get $bflpNetworks($tag) lower]
+            set nodeJ [dict get $bflpNetworks($tag) upper]
+        } else {
+            lassign [eleNodes $tag] nodeI nodeJ
+            if {$nodeI in $internalNodes || $nodeJ in $internalNodes} {continue}
+        }
+        puts $elementFile "$tag,$nodeI,$nodeJ"
+    }
+    close $elementFile
+}
+
 # ==================================================
 # ================= 4.analysis.tcl =================
 # ==================================================

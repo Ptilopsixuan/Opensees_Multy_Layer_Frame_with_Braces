@@ -99,6 +99,10 @@ if {$braceType eq "tsc"} {
     set targets $zeroCrossingTargets
 }
 puts "Cyclic targets: $targets"
+set targetsFile [open [file join $outputDir loading_targets.csv] w]
+puts $targetsFile "target_displacement_mm"
+foreach target $targets {puts $targetsFile $target}
+close $targetsFile
 foreach target $targets {
     while {1} {
         set current [nodeDisp $controlNode $controlDof]
@@ -145,6 +149,7 @@ foreach name {bflpIndividualFile bflpLateralFile bflpBranchFile} {
 puts $statusFile "accepted_steps,$step"
 puts $statusFile "step_reductions,$reductions"
 puts $statusFile "final_control_disp_mm,[nodeDisp $controlNode $controlDof]"
+writeFrameGeometry $outputDir
 puts $statusFile "status,completed"
 close $statusFile
 remove recorders
