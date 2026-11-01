@@ -119,7 +119,8 @@ def place_label(ax, renderer, occupied: list[Bbox], node_points, text: str,
 
 
 def plot_geometry(nodes: dict[int, Node], elements: dict[int, Element], brace: str,
-                  output: Path, font_size: float = 8, dpi: int = 180) -> list[Path]:
+                  output: Path, font_size: float = 8, dpi: int = 180,
+                  formats: tuple[str, ...] = ("png", "svg")) -> list[Path]:
     plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
     plt.rcParams["svg.fonttype"] = "none"  # SVG 中保留文字，放大和查找编号更方便。
@@ -199,10 +200,28 @@ def plot_geometry(nodes: dict[int, Node], elements: dict[int, Element], brace: s
     fig.text(0.5, 0.015, "同坐标节点的编号合并列出；橙色圆圈表示零长度弹簧，"
              "其单元号后方括号注明两端节点。", ha="center", fontsize=9, color="#555555")
     output.parent.mkdir(parents=True, exist_ok=True)
-    paths = [output.with_suffix(".png"), output.with_suffix(".svg")]
+    paths = [output.with_suffix("." + suffix) for suffix in formats]
     for path in paths:
         fig.savefig(path, dpi=dpi, facecolor="white")
     plt.close(fig)
+    return paths
+
+
+def plot_case_geometry(case_dir: Path, brace: str, output_root: Path) -> list[Path]:
+    """Draw geometry and constraints from this run's successful model export."""
+    from plot_frame_constraints import plot_constraints, read_constraints
+
+    with (case_dir / "status.csv").open(encoding="utf-8", newline="") as stream:
+        status = {row["key"]: row["value"] for row in csv.DictReader(stream)}
+    if status.get("status") not in {"completed", "built"}:
+        raise ValueError(f"Cannot draw an incomplete model: {case_dir}")
+    source = case_dir / "numbering.csv"
+    nodes, elements = read_geometry(source)
+    suffix = "bflp" if brace == "bflp" else "single_diagonal"
+    paths = plot_geometry(nodes, elements, brace, output_root / f"frame_geometry_{suffix}", formats=("png",))
+    fixes, ties = read_constraints(source)
+    paths.extend(plot_constraints(nodes, elements, fixes, ties, brace,
+                                  output_root / f"frame_constraints_{suffix}", source, formats=("png",)))
     return paths
 
 

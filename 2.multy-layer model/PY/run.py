@@ -1,10 +1,9 @@
-"""Run the Tcl model for each requested brace and ground-motion record."""
+"""Run all selected earthquake analyses, response plots, comparisons and frame diagrams."""
 from __future__ import annotations
 
 import argparse
 import csv
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -12,38 +11,12 @@ from pathlib import Path
 
 import numpy as np
 
+from results import read_motion
+
 MODEL_DIR = Path(__file__).resolve().parents[1]
 ROOT = MODEL_DIR.parent
 BRACE_TYPES = ["brb", "csc", "tsc", "lpsc", "bflp"]
-
-
-def read_motion(path: Path, plain_dt: float | None = None) -> tuple[np.ndarray, float]:
-    """PEER AT2: read NPTS/DT. Plain files: accelerations in g and explicit dt."""
-    lines = path.read_text(encoding="utf-8-sig").splitlines()
-    if path.suffix.lower() == ".at2":
-        header_index = next((i for i, line in enumerate(lines) if "NPTS" in line.upper()), None)
-        if header_index is None:
-            raise ValueError(f"{path}: missing AT2 NPTS/DT header")
-        match = re.search(r"NPTS\s*=\s*(\d+)\s*,?\s*DT\s*=\s*([\d.Ee+\-]+)", lines[header_index], re.I)
-        if not match:
-            raise ValueError(f"{path}: invalid AT2 header")
-        if not any(re.search(r"UNITS\s+OF\s+G\b", line, re.I) for line in lines[:header_index]):
-            raise ValueError(f"{path}: expected AT2 acceleration in units of g")
-        expected = int(match[1])
-        dt = float(match[2])
-        values = " ".join(lines[header_index + 1:]).split()
-    else:
-        if plain_dt is None:
-            raise ValueError(f"{path}: plain acceleration files require --wave-dt")
-        dt = plain_dt
-        values = " ".join(lines).split()
-        expected = len(values)
-    acceleration = np.array([float(value.replace("D", "E").replace("d", "e")) for value in values])
-    if len(acceleration) != expected or len(acceleration) < 2:
-        raise ValueError(f"{path}: expected {expected} samples, found {len(acceleration)}")
-    if not np.isfinite(acceleration).all() or not np.isfinite(dt) or dt <= 0:
-        raise ValueError(f"{path}: samples must be finite and dt positive")
-    return acceleration, dt
+DEFAULT_ANALYSIS_DT = 0.002  # s; use the same base step for all brace schemes.
 
 
 def read_status(case_dir: Path) -> dict[str, str]:
@@ -75,6 +48,7 @@ def run_case(args: argparse.Namespace, brace: str, wave: Path) -> Path:
         "pga_g": float(np.max(np.abs(acceleration)) * scale),
         "record_end_s": (len(acceleration) - 1) * wave_dt,
         "free_time_override_s": args.free_time, "build_only": args.build_only,
+        "hysteresis_story": args.story, "hysteresis_x_axis": args.x_axis,
         "parameter_overrides": str(args.parameters.resolve()) if args.parameters else None,
     }
     (case_dir / "input.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
@@ -115,9 +89,43 @@ def run_case(args: argparse.Namespace, brace: str, wave: Path) -> Path:
             plot_max_drift(case_dir)
             plot_res_drift(case_dir)
             plot_roof_displacement(case_dir)
-            plot_brace_hysteresis(case_dir)
+            plot_brace_hysteresis(case_dir, args.story, args.x_axis)
     print(f"{brace}: {expected_status}", flush=True)
     return case_dir
+
+
+def plot_run_results(args: argparse.Namespace, waves: list[Path], cases: dict) -> None:
+    """Plot only this invocation's successful cases after the analyses finish."""
+    from plot_frame_geometry import plot_case_geometry
+
+    output = args.output.resolve()
+    if not args.build_only:
+        from plot_results_comparison import load_case, plot_comparison
+        from plot_wave_time_history import plot_wave_time_history
+
+        for wave in waves:
+            selected = [cases[brace, wave.stem] for brace in args.braces]
+            if len(selected) > 1:
+                loaded = [load_case(path, brace, args.story) for brace, path in zip(args.braces, selected)]
+                prefix = wave.stem + "_" if len(waves) > 1 else ""
+                plot_comparison(loaded, output, args.story, prefix)
+                print(f"Saved response comparisons: {wave.stem}", flush=True)
+            # Plot the exact saved acceleration used in the analyses, including
+            # truncation and amplitude scaling, with the model's actual g.
+            inputs = json.loads((selected[0] / "input.json").read_text(encoding="utf-8"))
+            status = read_status(selected[0])
+            motion = plot_wave_time_history(selected[0] / "accel_g.txt", output,
+                                            gravity=float(status["gravity_acceleration_mm_s2"]),
+                                            wave_dt=inputs["wave_dt_s"], scale=inputs["scale"],
+                                            wave_name=wave.stem)
+            print(f"Saved: {motion['image']}", flush=True)
+
+    # Both diagrams use this completed run's geometry and constraints.
+    single = next((brace for brace in args.braces if brace != "bflp"), None)
+    representatives = ([single] if single else []) + (["bflp"] if "bflp" in args.braces else [])
+    for brace in representatives:
+        for path in plot_case_geometry(cases[brace, waves[0].stem], brace, output):
+            print(f"Saved: {path}", flush=True)
 
 
 def main() -> None:
@@ -128,15 +136,22 @@ def main() -> None:
     scaling = parser.add_mutually_exclusive_group()
     scaling.add_argument("--scale", type=float, default=1.0, help="Multiplier of recorded acceleration")
     scaling.add_argument("--pga", type=float, help="Target PGA, in g")
-    parser.add_argument("--analysis-dt", type=float, help="Integration dt; defaults in 0.parameters.tcl: bflpAnalysisTimeStep for explicit BFLP, tscAnalysisTimeStep for TSC, analysisTimeStep otherwise")
+    parser.add_argument("--analysis-dt", type=float, default=DEFAULT_ANALYSIS_DT,
+                        help="Common integration base step for all selected braces; default: 0.002 s")
+    parser.add_argument("--story", type=int, default=1, help="Story shown in hysteresis plots; default: 1")
+    parser.add_argument("--x-axis", choices=("story_drift", "brace_strain"), default="story_drift",
+                        help="Individual brace hysteresis x-axis; combined horizontal plots use story drift")
     parser.add_argument("--duration", type=float, help="Truncate record for debugging; rounded down to a sample")
     parser.add_argument("--free-time", type=float, help="Override free-vibration time in parameters")
     parser.add_argument("--build-only", action="store_true", help="Build, gravity and eigen checks")
     parser.add_argument("--parameters", type=Path, help="Tcl overrides sourced after 0.parameters.tcl")
-    parser.add_argument("--no-plots", action="store_true")
+    parser.add_argument("--no-plots", action="store_true", help="Skip all plots, comparisons and frame diagrams")
     parser.add_argument("--output", type=Path, default=MODEL_DIR / "output")
     parser.add_argument("--opensees", type=Path, default=ROOT / "OpenSeesChuckv2.exe")
     args = parser.parse_args()
+    if args.story < 1:
+        parser.error("--story must be positive")
+    args.braces = list(dict.fromkeys(args.braces))
     for name in ("scale", "pga", "analysis_dt", "wave_dt", "duration", "free_time"):
         value = getattr(args, name)
         if value is not None and (not np.isfinite(value) or value < 0 or (name in {"analysis_dt", "wave_dt", "duration"} and value == 0)):
@@ -148,19 +163,22 @@ def main() -> None:
     waves = args.waves or sorted(path for path in (ROOT / "waves").iterdir() if path.suffix.lower() == ".at2")
     if not waves:
         parser.error("No earthquake records found")
-    if len({wave.stem for wave in waves}) != len(waves):
+    if len({wave.stem.lower() for wave in waves}) != len(waves):
         parser.error("Wave filenames must have distinct stems to avoid overwriting results")
     failures = []
+    cases = {}
     for brace in args.braces:
         for wave in waves:
             try:
-                run_case(args, brace, wave)
+                cases[brace, wave.stem] = run_case(args, brace, wave)
             except (ValueError, OSError, RuntimeError) as exc:
                 failures.append(str(exc))
                 print(f"FAILED: {exc}", file=sys.stderr, flush=True)
     if failures:
         print(f"{len(failures)} case(s) failed; inspect their status.csv and opensees.log.", file=sys.stderr)
         raise SystemExit(1)
+    if not args.no_plots:
+        plot_run_results(args, waves, cases)
 
 
 if __name__ == "__main__":

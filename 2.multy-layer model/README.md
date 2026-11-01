@@ -1,50 +1,102 @@
-# 九层框架地震响应
+# 九层框架地震响应分析
 
-`PY/run.py` 使用本目录的九层结构、各层截面与支撑屈服力，依次运行 BRB、CSC、TSC、LPSC、BFLP。当前默认波形为项目 `waves/RSN1118_KOBE_TDO000.AT2`，按原记录输入，地震时长 139.99 s；当前参数另加 30 s 自由振动。
+本目录用于计算 BRB、CSC、TSC、LPSC、BFLP 五类支撑框架的重力与地震响应，并生成各自结果、五类响应对比、框架布置与约束图、地震波时程图。
 
-## BFLP 显式网络
+## 运行
 
-`TCL/0.parameters.tcl` 默认 `bflpFormulation explicit`。`TCL/3.bflp-network.tcl` 为每根支撑建立棘轮、耗能钢、碟簧的三个串联 truss，以及一个压缩旁路 truss。内部节点无质量，代理节点平动跟随实际端点；输出总体变形由实际两端位移投影得到。
+在 VS Code 中打开 `PY/run.py`，选择安装了 `numpy`、`matplotlib` 的 Python 解释器，点击“运行 Python 文件”即可，不需要输入参数。项目内路径根据脚本位置自动定位；换电脑时保留 `frame` 内部目录结构，并选择本机 Python 解释器。求解器使用项目根目录的 `OpenSeesChuckv2.exe`，需准备其所需的 Tcl 运行环境。
 
-这里采用与单层目录相同的显式网络方法，但保留多层模型自己的物理参数：各层 Fy 为 `5100/4600/4400/4100/3700/3200/2700/2000/1300 kN`（每根支撑），`bflp(deltaSC)=0.025`，限位／软分支系数为 `100`。BFLP 每层仍为两根相向斜撑。
-
-`bflpInstallAfterGravity` 当前默认 `1`：框架先承受已定义重力，再以已变形的支撑端点为参考安装新 BFLP 核心，保留框架重力位移、内力及材料历史，同时保留 BFLP 的内部预压参数。这样避免重力提前跨过 BFLP 的套筒开缝阈值。设回 `0` 可恢复支撑共同承担重力的模式；它们代表不同的安装阶段假定。
-
-当前九层模型的初始化敏感性检查中，屋顶施加 0.1 mm 水平增量时，刚度从共同承重模式的约 1.38 kN/mm 提高到重力后安装的约 21.98 kN/mm；重力后的第一阶周期从 4.308 s 变为 1.146 s。正负向小位移检查和 2 s Kobe 加 1 s 自由振动检查已完成；这不是完整地震时程验证。比较数据、诊断脚本及参数放大对照见 [检查记录](output/bflp_gravity_stiffness_20261030/REPORT.md)。
-
-## TSC 耦合自复位
-
-`TCL/3.tsc.tcl` 沿用单层改进后的方法：断裂前总体响应为 `SelfCentering` 旗形；“总体旗形减去摩擦响应”作为等效预应力机构，仅由 `MinMax` 截断该机构，独立 `ElasticPP` 摩擦支路在断裂后继续承载。断裂后不再要求完全自复位。
-
-各层保留原 `k1`、`k2`、`Fy` 和预应力筋断裂应变，按 `beta = 2 Ffri/[Fy(1-k2/k1)]` 匹配原支路间距。由于首层核心净长为 9762.06828 mm，其换算值约为 `1.000588193`，略超出理想自复位旗形允许范围，实际取上限 `1.0`：首层断裂前支路间距减少 `0.0587847%`，其他各层间距不变；断裂后的摩擦承载仍采用原 `Ffri`。
-
-每个 TSC 算例输出 `tsc_material_info.csv`，逐层记录请求值、实际 beta、支路间距变化及断裂应变；`status.csv` 记录采用的方法及受上限影响的支撑数。这是总体等效本构，内部等效预应力机构的输出不直接代表真实预应力筋应力。
-
-## 同工况运行五类支撑
-
-从项目根目录运行：
+也可从项目根目录运行：
 
 ```powershell
-python '2.multy-layer model/PY/run.py' --braces brb csc tsc lpsc bflp --waves 'waves/RSN1118_KOBE_TDO000.AT2' --analysis-dt 0.002 --output '2.multy-layer model/output/five_braces_kobe_20261030'
+python "2.multy-layer model/PY/run.py"
 ```
 
-显式 BFLP、TSC 的默认基础步长均为 0.002 s，其他支撑仍为 `analysisTimeStep`；上述命令将五类统一到 0.002 s 以便对比。求解失败时仍使用既有算法重试与自适应缩步，记录实际接受的时间步。输入缩放默认为 1.0，当前 Kobe 的 PGA 为 0.2960222 g。
+默认计算全部五类支撑及 `waves/` 下所有 AT2 地震波。当前为 Kobe 原记录，输入倍率 1.0，地震时长 139.99 s，随后自由振动 30 s。`run.py` 中的 `DEFAULT_ANALYSIS_DT` 为五类统一基础步长，默认 `0.002 s`；不收敛时由 Tcl 自适应缩步。
 
-各算例保存输入、实际参数、完整 Tcl 源码快照、求解日志、位移时程、滞回及位移角统计。重复运行相同输出路径会更新该算例。
+各层截面、屈服力、重力、材料、阻尼和自由振动时长等参数集中在 `TCL/0.parameters.tcl`。BFLP 默认采用显式网络，其核心在框架重力平衡后安装；其余四类支撑在重力加载前安装。安装方式由 `bflpInstallAfterGravity` 控制，实际阶段写入各算例状态和对比清单。
 
-完成后生成四类叠加对比图（最大／残余位移角、屋顶位移、第一层支撑合成水平滞回）：
+运行顺序：计算五类支撑并保存各自响应与统计图；全部完成后自动绘制四类响应对比及本次实际输入的地震波，再根据本次导出的节点、单元与约束绘制两类框架图。无需逐个运行绘图脚本。
+
+全部滞回图默认以层间位移角（%）为横坐标，按“扣除重力平衡状态后的层间水平位移 ÷ 本层实际层高 × 100%”计算。默认展示第 1 层；BFLP 两根支撑的轴力分别展示，合成响应与五类对比使用支撑水平分力之和。
+
+## PY 文件夹
+
+| 文件 | 用途 |
+| --- | --- |
+| `run.py` | 统一入口：计算、保存输入与 Tcl 快照、检查完成状态、统计并组织全部绘图 |
+| `results.py` | 读取 AT2／纯数值地震波、响应时程，计算层间位移角、残余位移角及支撑合成水平力 |
+| `plot_max_drift.py` | 各层最大绝对层间位移角 |
+| `plot_res_drift.py` | 各层残余层间位移角绝对值 |
+| `plot_roof_displacement.py` | 屋顶水平位移时程 |
+| `plot_brace_hysteresis.py` | 指定层各支撑轴力滞回及 BFLP 合成水平响应 |
+| `plot_results_comparison.py` | 五类支撑的最大／残余位移角、屋顶位移、合成水平滞回对比；核对共同地震动、参数与分析设置 |
+| `plot_wave_time_history.py` | 地震波加速度时程；由主入口调用时使用本次实际截取和调幅后的输入 |
+| `plot_frame_geometry.py` | 从本次 `numbering.csv` 绘制完整框架节点、单元连接及编号 |
+| `plot_frame_constraints.py` | 从同一编号清单绘制 fix、equalDOF 与梁端转动弹簧示意 |
+
+## TCL 文件夹
+
+| 文件 | 用途 |
+| --- | --- |
+| `0.parameters.tcl` | 层数、尺寸、截面、材料、各层支撑屈服力、重力及分析参数 |
+| `1.node.tcl` | 节点坐标、质量与节点约束 |
+| `2.element.tcl` | 梁柱、刚性段及转动弹簧 |
+| `3.brb.tcl`、`3.csc.tcl`、`3.tsc.tcl`、`3.lpsc.tcl`、`3.bflp.tcl` | 各类支撑材料与参数换算 |
+| `3.bflp-network.tcl` | BFLP 显式串联网络及支路响应 |
+| `4.brace.tcl` | 支撑安装、重力后安装阶段及支撑信息导出 |
+| `5.analysis.tcl` | 重力平衡、模态分析、地震时程、记录器及完成状态 |
+| `function.tcl` | 编号导出、截面计算、参数检查与自适应求解等公共函数 |
+
+## 输出
+
+当前单条 Kobe 波的默认输出结构如下，顶层有五个支撑结果文件夹、九张共用图片，以及对比汇总和清单：
+
+```text
+output/
+├── brb/RSN1118_KOBE_TDO000/
+├── csc/RSN1118_KOBE_TDO000/
+├── tsc/RSN1118_KOBE_TDO000/
+├── lpsc/RSN1118_KOBE_TDO000/
+├── bflp/RSN1118_KOBE_TDO000/
+├── max_drift_comparison.png
+├── residual_drift_comparison.png
+├── roof_displacement_comparison.png
+├── brace_hysteresis_comparison.png
+├── frame_geometry_single_diagonal.png
+├── frame_geometry_bflp.png
+├── frame_constraints_single_diagonal.png
+├── frame_constraints_bflp.png
+├── RSN1118_KOBE_TDO000_acceleration.png
+├── comparison_summary.csv
+└── comparison_manifest.json
+```
+
+每个“支撑／地震波”算例文件夹保存响应 `.out`、`floors.csv` 层高、`brace_info.csv` 支撑信息、`numbering.csv` 节点／单元／约束、`periods.csv` 重力后一阶及高阶周期，以及最大位移角、残余位移角、屋顶位移和滞回图。另有 `input.json` 输入、`status.csv` 状态、求解日志、参数及 `source_snapshot/` Tcl 快照。BFLP 额外保存合成水平响应 CSV 和图片。
+
+`story_drift.csv`、`drift_summary.csv` 及 `comparison_summary.csv` 中的位移角为无量纲，图片显示为百分数。残余位移角取整个自由振动段内有符号响应最大、最小值的平均，再取绝对值；不是最终时刻的单点值。
+
+多条波时，各支撑目录分别保存每条波；顶层四类对比图及其清单增加波名作为前缀，地震波图按波名保存，两类框架图共用。重复运行会更新同名结果。
+
+## 可选参数
+
+通常直接运行即可。需要指定波、楼层或输出目录时，可在项目根目录运行：
 
 ```powershell
-python '2.multy-layer model/PY/plot_results_comparison.py' --input-root '2.multy-layer model/output/five_braces_kobe_20261030' --braces brb csc tsc lpsc bflp --story 1
+python "2.multy-layer model/PY/run.py" --waves "waves/RSN1118_KOBE_TDO000.AT2" --story 2 --output "2.multy-layer model/output_story2"
 ```
 
-`drift_summary.csv` 的位移角无量纲；残余位移角为整个 30 s 自由振动段内有符号响应最大、最小值的平均之绝对值，不是最终时刻单点值。
+| 参数 | 用途 |
+| --- | --- |
+| `--braces brb bflp` | 只计算指定支撑，生成相应图示与对比 |
+| `--waves 文件路径` | 指定一条或多条地震波；纯数值加速度文件以 g 为单位，另传 `--wave-dt` |
+| `--analysis-dt 0.002` | 所选支撑统一使用的基础积分步长，单位 s |
+| `--scale 1.0` 或 `--pga 0.3` | 指定输入倍率，或将输入 PGA 调整为指定 g 值 |
+| `--story 1` | 各支撑滞回及合成滞回对比所展示的层号 |
+| `--x-axis brace_strain` | 将各支撑轴力滞回图切换为轴向形变率；合成水平响应及其对比使用层间位移角 |
+| `--duration 2 --free-time 1` | 截取 2 s 地震波并追加 1 s 自由振动，适合检查运行流程 |
+| `--parameters 文件路径` | 以 Tcl 文件覆盖 `0.parameters.tcl` 中的指定参数 |
+| `--build-only` | 只完成建模、重力与模态检查，并绘制框架图 |
+| `--no-plots` | 跳过全部图片、共用对比及框架图，保留主要计算与响应统计 |
 
-## 本构校核
-
-```powershell
-& ./OpenSeesChuckv2.exe '2.multy-layer model/tests/bflp_network.tcl'
-& ./OpenSeesChuckv2.exe '2.multy-layer model/tests/tsc_flag.tcl'
-```
-
-前者检查显式网络平衡、总变形相容及失败回退；后者使用实际九层参数检查 TSC 正负激活、卸载支路、回零，以及预应力筋断裂后的摩擦承载。测试输出保存到本目录 `output/tests/`。
+`0.numbering.md` 可查阅编号规则；`tests/` 中的 Tcl 文件为独立本构校核脚本，不由主入口调用。

@@ -37,9 +37,28 @@ def plot_brace_comparison(case_names: tuple[str, ...], x_axis: str = X_AXIS,
         history = only_history(case_name, output_root, x_axis)
         x_percent = [x_percent for x_percent, _ in history]
         force_kn = [force_kn for _, force_kn in history]
+        # # draw initial stiffness
+        # if case_name == "bflp" or case_name == "tsc":
+        #     ax.plot(
+        #         x_percent[:50],
+        #         force_kn[:50],
+        #         color=colors[index % len(colors)],
+        #         linewidth=0.5,
+        #         label=case_name.upper(),
+        #     )
+        # else:
+        #     ax.plot(
+        #         x_percent[:20],
+        #         force_kn[:20],
+        #         color=colors[index % len(colors)],
+        #         linewidth=0.5,
+        #         label=case_name.upper(),
+        #     )
+
+        # draw complete hysteresis loop
         ax.plot(
-            x_percent,
-            force_kn,
+            x_percent[:],
+            force_kn[:],
             color=colors[index % len(colors)],
             linewidth=0.5,
             label=case_name.upper(),

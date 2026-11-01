@@ -1,13 +1,44 @@
-"""Response loading and drift statistics, independent of plotting."""
+"""Ground-motion parsing, response loading and drift statistics."""
 from __future__ import annotations
 
 import csv
+import re
 from pathlib import Path
 
 import numpy as np
 
 
 RESIDUAL_METHOD = "free_vibration_extrema_midpoint"
+
+
+def read_motion(path: Path, plain_dt: float | None = None) -> tuple[np.ndarray, float]:
+    """PEER AT2: read NPTS/DT. Plain files: accelerations in g and explicit dt."""
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    if path.suffix.lower() == ".at2":
+        header_index = next((i for i, line in enumerate(lines) if "NPTS" in line.upper()), None)
+        if header_index is None:
+            raise ValueError(f"{path}: missing AT2 NPTS/DT header")
+        match = re.search(r"NPTS\s*=\s*(\d+)\s*,?\s*DT\s*=\s*([\d.Ee+\-]+)", lines[header_index], re.I)
+        if not match:
+            raise ValueError(f"{path}: invalid AT2 header")
+        if not any(re.search(r"UNITS\s+OF\s+G\b", line, re.I) for line in lines[:header_index]):
+            raise ValueError(f"{path}: expected AT2 acceleration in units of g")
+        expected = int(match[1])
+        dt = float(match[2])
+        values = " ".join(lines[header_index + 1:]).split()
+    else:
+        if plain_dt is None:
+            raise ValueError(f"{path}: plain acceleration files require --wave-dt")
+        dt = plain_dt
+        values = " ".join(lines).split()
+        expected = len(values)
+    acceleration = np.array([float(value.replace("D", "E").replace("d", "e")) for value in values])
+    if len(acceleration) != expected or len(acceleration) < 2:
+        raise ValueError(f"{path}: expected {expected} samples, found {len(acceleration)}")
+    if not np.isfinite(acceleration).all() or not np.isfinite(dt) or dt <= 0:
+        raise ValueError(f"{path}: samples must be finite and dt positive")
+    return acceleration, dt
+
 
 
 def table(case_dir: Path, filename: str) -> list[dict[str, str]]:

@@ -50,6 +50,12 @@ def parameter_digest(path: Path) -> str | None:
     return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
 
 
+def comparison_condition(case: Case) -> dict:
+    # Installation is a recorded property of each brace scheme. The shared
+    # parameter file may deliberately install BFLP after frame gravity.
+    return {key: value for key, value in case.condition.items() if key != "brace_installation_stage"}
+
+
 def load_case(path: Path, brace: str, story: int = 1) -> Case:
     status = {row["key"]: row["value"] for row in table(path, "status.csv")}
     if status.get("status") != "completed":
@@ -125,7 +131,7 @@ def collect_cases(input_root: Path, braces: list[str], names: list[str] | None, 
                 continue
             try:
                 case = load_case(path, brace, story)
-                key = (path.name, json.dumps(case.condition, sort_keys=True, allow_nan=False))
+                key = (path.name, json.dumps(comparison_condition(case), sort_keys=True, allow_nan=False))
                 groups.setdefault(key, []).append(case)
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 skipped.append(f"{path}: {exc}")
@@ -141,9 +147,13 @@ def save_figure(fig, ax, path: Path, title: str, subtitle: str) -> None:
     plt.close(fig)
 
 
-def plot_comparison(cases: list[Case], output: Path, story: int = 1) -> None:
+def plot_comparison(cases: list[Case], output: Path, story: int = 1, prefix: str = "") -> None:
+    if not cases:
+        raise ValueError("No cases supplied for comparison")
+    condition = comparison_condition(cases[0])
+    if any(comparison_condition(case) != condition for case in cases[1:]):
+        raise ValueError("Comparison cases use different motion, parameters or analysis settings")
     output.mkdir(parents=True, exist_ok=True)
-    condition = cases[0].condition
     subtitle = (f"{cases[0].path.name} | scale={condition['scale']:g} | "
                 f"free vibration={condition['free_vibration_time_s']:g} s")
     stories = np.arange(1, len(cases[0].heights) + 1)
@@ -157,7 +167,7 @@ def plot_comparison(cases: list[Case], output: Path, story: int = 1) -> None:
                ylabel="Story", yticks=stories, xlim=(0, None))
         name = "residual_drift_comparison.png" if residual else "max_drift_comparison.png"
         title = "Residual interstory drift comparison" if residual else "Maximum interstory drift comparison"
-        save_figure(fig, ax, output / name, title, subtitle)
+        save_figure(fig, ax, output / (prefix + name), title, subtitle)
 
     fig, ax = plt.subplots(figsize=(10, 4.8), constrained_layout=True)
     for case in cases:
@@ -169,21 +179,21 @@ def plot_comparison(cases: list[Case], output: Path, story: int = 1) -> None:
                label="Ground motion ends")
     ax.set(xlabel="Time (s)", ylabel="Roof displacement (mm)",
            xlim=(cases[0].time[0], cases[0].time[-1]))
-    save_figure(fig, ax, output / "roof_displacement_comparison.png", "Roof displacement comparison", subtitle)
+    save_figure(fig, ax, output / (prefix + "roof_displacement_comparison.png"), "Roof displacement comparison", subtitle)
 
     fig, ax = plt.subplots(figsize=(7, 5.6), constrained_layout=True)
     for case in cases:
         # All types use the same physical coordinates; BFLP contributes one summed curve.
-        ax.plot(case.brace_displacement, case.brace_force / 1000, color=COLORS[case.brace],
+        ax.plot(case.brace_displacement / case.heights[story-1] * 100, case.brace_force / 1000, color=COLORS[case.brace],
                 linewidth=0.7, alpha=0.85, label=case.brace.upper())
     ax.axhline(0, color="gray", linewidth=0.6)
     ax.axvline(0, color="gray", linewidth=0.6)
-    ax.set(xlabel=f"Story {story} displacement from gravity state (mm)",
+    ax.set(xlabel=f"Story {story} drift ratio (%)",
            ylabel="Projected brace resistance (kN)")
-    save_figure(fig, ax, output / "brace_hysteresis_comparison.png",
+    save_figure(fig, ax, output / (prefix + "brace_hysteresis_comparison.png"),
                 f"Story {story} combined brace hysteresis comparison", subtitle)
 
-    with (output / "comparison_summary.csv").open("w", newline="", encoding="utf-8") as stream:
+    with (output / (prefix + "comparison_summary.csv")).open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
         modes = sorted({mode for case in cases for mode in case.gravity_periods})
         writer.writerow(["brace", "story", "max_abs_drift", "residual_drift", "signed_residual_drift", "final_drift"]
@@ -196,19 +206,20 @@ def plot_comparison(cases: list[Case], output: Path, story: int = 1) -> None:
     manifest = {
         "condition": condition,
         "hysteresis_story": story,
-        "hysteresis_coordinates": "story displacement (mm), sum of projected brace forces (N)",
+        "hysteresis_coordinates": "story drift ratio (%), sum of projected brace forces (kN)",
         "residual_method": RESIDUAL_METHOD,
         "gravity_periods_source": "periods.csv",
         "cases": {case.brace: str(case.path.resolve()) for case in cases},
+        "brace_installation_stages": {case.brace: case.condition["brace_installation_stage"] for case in cases},
     }
-    (output / "comparison_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    (output / (prefix + "comparison_manifest.json")).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-root", type=Path, default=MODEL_DIR / "output",
                         help="Results root containing brace/case directories")
-    parser.add_argument("--output", type=Path, help="Comparison output root; default: INPUT_ROOT/comparison")
+    parser.add_argument("--output", type=Path, help="Comparison output folder; default: INPUT_ROOT")
     parser.add_argument("--cases", nargs="+", help="Select case/ground-motion directory names")
     parser.add_argument("--braces", nargs="+", choices=BRACES, default=list(BRACES))
     parser.add_argument("--story", type=int, default=1, help="Story for combined brace hysteresis; default: 1")
@@ -218,7 +229,7 @@ def main() -> None:
     input_root = args.input_root.resolve()
     if not input_root.is_dir():
         parser.error(f"Results root does not exist: {input_root}")
-    output_root = args.output.resolve() if args.output else input_root / "comparison"
+    output_root = args.output.resolve() if args.output else input_root
     groups, skipped = collect_cases(input_root, args.braces, args.cases, args.story)
     for message in skipped:
         print(f"SKIPPED: {message}", file=sys.stderr)
@@ -227,9 +238,9 @@ def main() -> None:
     for (name, signature), cases in groups.items():
         same_name_count = sum(key[0] == name for key in groups)
         suffix = "__" + hashlib.sha256(signature.encode("utf-8")).hexdigest()[:8] if same_name_count > 1 else ""
-        output = output_root / (name + suffix)
-        plot_comparison(cases, output, args.story)
-        print(f"Compared {name}: {', '.join(case.brace.upper() for case in cases)} -> {output}")
+        prefix = name + suffix + "_" if len(groups) > 1 else ""
+        plot_comparison(cases, output_root, args.story, prefix)
+        print(f"Compared {name}: {', '.join(case.brace.upper() for case in cases)} -> {output_root}")
     print(f"Saved four comparison images per condition ({len(groups)} condition(s)).")
 
 

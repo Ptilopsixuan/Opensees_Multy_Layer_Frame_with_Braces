@@ -215,7 +215,7 @@ def detail_axes(fig, bounds, title):
 
 
 def plot_constraints(nodes, elements, fixes, ties, brace, output, source, dpi=180,
-                     fresh_snapshot=False):
+                     fresh_snapshot=False, formats=("png", "svg")):
     layers = validate_diagram(nodes, elements, fixes, ties)
     plt.rcParams.update({"font.sans-serif": ["Microsoft YaHei", "SimHei", "DejaVu Sans"],
                          "axes.unicode_minus": False, "svg.fonttype": "none"})
@@ -361,7 +361,7 @@ def plot_constraints(nodes, elements, fixes, ties, brace, output, source, dpi=18
     fig.text(.04, .010, f"来源：{source.name}（当前 Tcl 新建快照）" if fresh_snapshot
              else f"来源：{source}", fontsize=9, color="#586577")
     output.parent.mkdir(parents=True, exist_ok=True)
-    paths = [output.with_suffix(".png"), output.with_suffix(".svg")]
+    paths = [output.with_suffix("." + suffix) for suffix in formats]
     for path in paths:
         fig.savefig(path, dpi=dpi, facecolor="white")
     plt.close(fig)

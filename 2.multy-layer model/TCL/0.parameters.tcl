@@ -138,6 +138,6 @@ set maxSubdivisions 28
 # 不收敛仍可继续二分，直到 minAnalysisDt / maxSubdivisions 限制。
 set stepRecoverySteps 8
 set warningMaxSubdivisions 4
-# 地震动结束后自由振动 10 秒，残余响应取该段最大值与最小值的平均。
+# 地震动结束后自由振动 30 秒，残余响应取该段最大值与最小值的平均。
 set freeVibrationTime 30.0
 set collapseDriftLimit 0.10

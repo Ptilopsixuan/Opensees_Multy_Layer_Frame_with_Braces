@@ -12,7 +12,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from run import MODEL_DIR, ROOT, read_motion
+from results import read_motion
+
+
+MODEL_DIR = Path(__file__).resolve().parents[1]
+ROOT = MODEL_DIR.parent
 
 
 def model_gravity() -> float:
@@ -24,8 +28,13 @@ def model_gravity() -> float:
 
 
 def plot_wave_time_history(wave: Path, output: Path, units: str = "gal",
-                           gravity: float | None = None, wave_dt: float | None = None) -> dict:
+                           gravity: float | None = None, wave_dt: float | None = None,
+                           scale: float = 1.0, wave_name: str | None = None) -> dict:
     acceleration_g, dt = read_motion(wave, wave_dt)
+    if not np.isfinite(scale) or scale < 0:
+        raise ValueError("Ground-motion scale must be finite and nonnegative")
+    acceleration_g = acceleration_g * scale
+    name = wave_name or wave.stem
     gravity = model_gravity() if gravity is None else gravity
     if not np.isfinite(gravity) or gravity <= 0:
         raise ValueError("Gravity must be finite and positive")
@@ -40,12 +49,12 @@ def plot_wave_time_history(wave: Path, output: Path, units: str = "gal",
     ax.axhline(0, color="gray", linewidth=0.6)
     ax.scatter(time[peak_index], acceleration[peak_index], color="firebrick", s=18,
                label=f"PGA = {peak:.4g} {unit_label}", zorder=3)
-    ax.set(xlabel="Time (s)", ylabel=f"Acceleration ({unit_label})", title=wave.stem,
+    ax.set(xlabel="Time (s)", ylabel=f"Acceleration ({unit_label})", title=name,
            xlim=(time[0], time[-1]))
     ax.grid(alpha=0.25)
     ax.legend(loc="upper right")
     output.mkdir(parents=True, exist_ok=True)
-    image_path = output / f"{wave.stem}_acceleration.png"
+    image_path = output / f"{name}_acceleration.png"
     fig.savefig(image_path, dpi=180)
     plt.close(fig)
     return {
