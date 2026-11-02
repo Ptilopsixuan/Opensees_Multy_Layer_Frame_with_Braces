@@ -94,6 +94,14 @@ python -m unittest discover -s '2.multy-layer model/tests'
 
 ## 地震动加速度时程
 
+多层模型支持按目标 PGA（gal）调幅，例如完整运行五类支撑的 510 gal Kobe 地震动：
+
+```powershell
+python '2.multy-layer model/PY/run.py' --gal 510
+```
+
+默认保存到 `2.multy-layer model/output/510gal/`。`--gal`、`--pga`（g）和 `--scale`（倍率）互斥，按模型实际 g 换算；输入清单与状态文件记录原始／实际 PGA 和倍率，图片显示调幅后的输入。详见 [多层模型说明](2.multy-layer%20model/README.md)。
+
 单独运行 `2.multy-layer model/PY/plot_wave_time_history.py`，自动读取项目 `waves` 文件夹中的全部 AT2 文件，每条波分别绘制一张加速度时程图并标出 PGA，无需运行结构分析：
 
 ```powershell

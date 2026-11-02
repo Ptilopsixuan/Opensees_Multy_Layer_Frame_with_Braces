@@ -9,6 +9,10 @@ import numpy as np
 
 
 RESIDUAL_METHOD = "free_vibration_extrema_midpoint"
+# The bundled solver's getTime returns six decimal places. Its final remainder
+# step can therefore end a fraction of a microsecond away from the target,
+# while response recorders retain more digits.
+END_TIME_TOLERANCE_S = 1e-6
 
 
 def read_motion(path: Path, plain_dt: float | None = None) -> tuple[np.ndarray, float]:
@@ -124,7 +128,7 @@ def summarize(case_dir: Path) -> None:
     status = {row["key"]: row["value"] for row in table(case_dir, "status.csv")}
     if status.get("status") != "completed":
         raise ValueError("Cannot summarize an incomplete analysis")
-    if not np.isclose(time[-1], float(status["target_time_s"]), atol=1e-7, rtol=0):
+    if not np.isclose(time[-1], float(status["target_time_s"]), atol=END_TIME_TOLERANCE_S, rtol=0):
         raise ValueError("Response history does not reach the requested end time")
     # 先取整个自由振动段的最大值与最小值的平均，再取绝对值绘图。
     signed_residual = residual_drift(time, drift, float(status["record_end_s"]))

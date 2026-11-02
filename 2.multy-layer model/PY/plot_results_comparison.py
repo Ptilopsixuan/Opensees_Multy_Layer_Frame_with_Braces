@@ -17,7 +17,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from results import (RESIDUAL_METHOD, brace_lateral_history, drift_history, residual_drift,
+from results import (END_TIME_TOLERANCE_S, RESIDUAL_METHOD, brace_lateral_history, drift_history, residual_drift,
                      roof_displacement_history, table)
 
 
@@ -68,7 +68,7 @@ def load_case(path: Path, brace: str, story: int = 1) -> Case:
     target = float(status["target_time_s"])
     if (not np.isfinite([record_end, target]).all() or record_end < 0 or target < record_end
             or not np.isclose(time[0], 0, atol=1e-8, rtol=0)
-            or not np.isclose(time[-1], target, atol=1e-7, rtol=0)):
+            or not np.isclose(time[-1], target, atol=END_TIME_TOLERANCE_S, rtol=0)):
         raise ValueError("response history does not cover the complete requested analysis")
     if not np.isfinite(heights).all() or np.any(heights <= 0):
         raise ValueError("floor heights must be finite and positive")

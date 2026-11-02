@@ -14,6 +14,16 @@ python "2.multy-layer model/PY/run.py"
 
 默认计算全部五类支撑及 `waves/` 下所有 AT2 地震波。当前为 Kobe 原记录，输入倍率 1.0，地震时长 139.99 s，随后自由振动 30 s。`run.py` 中的 `DEFAULT_ANALYSIS_DT` 为五类统一基础步长，默认 `0.002 s`；不收敛时由 Tcl 自适应缩步。
 
+需要将地震动峰值加速度调幅至 **510 gal** 时，从项目根目录运行：
+
+```powershell
+python "2.multy-layer model/PY/run.py" --gal 510
+```
+
+`--gal` 以绝对加速度最大值为 PGA，按统一倍率缩放整条记录，保留正负方向、采样间隔与时长。换算为 `倍率 = 目标 PGA(gal) × 10 / (原记录 PGA(g) × 模型 g(mm/s²))`；模型 g 在 Tcl 参数覆盖生效后读取，与实际施加的地震加速度一致。当前 `g=9816 mm/s²`，510 gal 对应约 0.51956 g。若使用 `--duration`，以截取后的记录峰值计算倍率。
+
+使用 `--gal 510` 且未指定 `--output` 时，结果保存至 `output/510gal/`，其内部沿用下述输出结构。其他目标强度各有对应目录；显式 `--output` 则使用指定目录。各算例 `input.json`、`status.csv` 保存原始 PGA、目标 PGA、实际 PGA、倍率及模型 g；`accel_g.txt` 保留未乘倍率的数据，求解器通过 Path 的 factor 施加倍率。地震波图与顶层 `wave_summary.csv` 使用调幅后的实际输入。
+
 各层截面、屈服力、重力、材料、阻尼和自由振动时长等参数集中在 `TCL/0.parameters.tcl`。BFLP 默认采用显式网络，其核心在框架重力平衡后安装；其余四类支撑在重力加载前安装。安装方式由 `bflpInstallAfterGravity` 控制，实际阶段写入各算例状态和对比清单。
 
 运行顺序：计算五类支撑并保存各自响应与统计图；全部完成后自动绘制四类响应对比及本次实际输入的地震波，再根据本次导出的节点、单元与约束绘制两类框架图。无需逐个运行绘图脚本。
@@ -91,7 +101,7 @@ python "2.multy-layer model/PY/run.py" --waves "waves/RSN1118_KOBE_TDO000.AT2" -
 | `--braces brb bflp` | 只计算指定支撑，生成相应图示与对比 |
 | `--waves 文件路径` | 指定一条或多条地震波；纯数值加速度文件以 g 为单位，另传 `--wave-dt` |
 | `--analysis-dt 0.002` | 所选支撑统一使用的基础积分步长，单位 s |
-| `--scale 1.0` 或 `--pga 0.3` | 指定输入倍率，或将输入 PGA 调整为指定 g 值 |
+| `--scale 1.0`、`--pga 0.3`、`--gal 510` | 分别指定输入倍率、目标 PGA（g）、目标 PGA（gal），三者互斥 |
 | `--story 1` | 各支撑滞回及合成滞回对比所展示的层号 |
 | `--x-axis brace_strain` | 将各支撑轴力滞回图切换为轴向形变率；合成水平响应及其对比使用层间位移角 |
 | `--duration 2 --free-time 1` | 截取 2 s 地震波并追加 1 s 自由振动，适合检查运行流程 |
@@ -100,3 +110,11 @@ python "2.multy-layer model/PY/run.py" --waves "waves/RSN1118_KOBE_TDO000.AT2" -
 | `--no-plots` | 跳过全部图片、共用对比及框架图，保留主要计算与响应统计 |
 
 `0.numbering.md` 可查阅编号规则；`tests/` 中的 Tcl 文件为独立本构校核脚本，不由主入口调用。
+
+调幅回归检查直接用 OpenSees 短时程验证施加到结构的加速度、g／gal 等价性及覆盖模型 g 后的换算；终点检查另有舍入／截断记录测试：
+
+```powershell
+python -m unittest discover -s "2.multy-layer model/tests"
+```
+
+本项目求解器的 `getTime` 只返回小数点后六位，自适应步长后的末步可能与目标相差不足一微秒。后处理与结果对比统一使用 `1e-6 s` 的终点容差，同时仍要求求解器报告 `completed`；明显截断的响应会被拒绝。

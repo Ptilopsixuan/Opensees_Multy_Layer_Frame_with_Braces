@@ -37,6 +37,9 @@ def run_case(args: argparse.Namespace, brace: str, wave: Path) -> Path:
         if peak == 0:
             raise ValueError("Cannot normalize a zero record to a target PGA")
         scale = args.pga / peak
+    source_peak = float(np.max(np.abs(acceleration)))
+    if args.gal is not None and source_peak == 0:
+        raise ValueError("Cannot normalize a zero record to a target PGA")
     analysis_dt = args.analysis_dt if args.analysis_dt is not None else -1
     case_dir = args.output.resolve() / brace / wave.stem
     case_dir.mkdir(parents=True, exist_ok=True)
@@ -44,8 +47,11 @@ def run_case(args: argparse.Namespace, brace: str, wave: Path) -> Path:
     np.savetxt(accel_file, acceleration, fmt="%.12e")
     manifest = {
         "brace": brace, "source": str(wave.resolve()), "wave_dt_s": wave_dt,
-        "analysis_dt_s": args.analysis_dt, "npts": len(acceleration), "scale": scale,
-        "pga_g": float(np.max(np.abs(acceleration)) * scale),
+        "analysis_dt_s": args.analysis_dt, "npts": len(acceleration),
+        # Gal conversion is resolved by Tcl after applying parameter overrides.
+        "scale": scale if args.gal is None else None,
+        "source_pga_g": source_peak, "target_pga_gal": args.gal,
+        "pga_g": source_peak * scale if args.gal is None else None,
         "record_end_s": (len(acceleration) - 1) * wave_dt,
         "free_time_override_s": args.free_time, "build_only": args.build_only,
         "hysteresis_story": args.story, "hysteresis_x_axis": args.x_axis,
@@ -62,6 +68,7 @@ def run_case(args: argparse.Namespace, brace: str, wave: Path) -> Path:
         str(len(acceleration)), str(case_dir), str(int(args.build_only)),
         str(args.free_time if args.free_time is not None else -1),
         str(args.parameters.resolve()) if args.parameters else "",
+        str(args.gal if args.gal is not None else -1),
     ]
     # This OpenSees build can return 0 for an early Tcl error. Never accept
     # a previous run's success marker when the new script did not start.
@@ -73,11 +80,17 @@ def run_case(args: argparse.Namespace, brace: str, wave: Path) -> Path:
     if "analysis_dt_s" in status:
         manifest["analysis_dt_s"] = float(status["analysis_dt_s"])
         manifest["gravity_acceleration_mm_s2"] = float(status["gravity_acceleration_mm_s2"])
+        manifest["scale"] = float(status["ground_motion_scale"])
+        for name in ("source_pga_g", "source_pga_gal", "pga_g", "pga_gal"):
+            manifest[name] = float(status[name])
         (case_dir / "input.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     expected_status = "built" if args.build_only else "completed"
     if result.returncode != 0 or status.get("status") != expected_status:
         detail = status.get("message", "OpenSees did not report successful completion")
         raise RuntimeError(f"{brace}: {detail}. See {case_dir / 'opensees.log'}")
+    if args.gal is not None and not np.isclose(manifest["pga_gal"], args.gal, rtol=1e-10, atol=1e-10):
+        raise RuntimeError(f"{brace}: actual PGA {manifest['pga_gal']} gal differs from target {args.gal} gal")
+    print(f"{brace}: PGA={manifest['pga_gal']:.8g} gal, scale={manifest['scale']:.10g}", flush=True)
     if not args.build_only:
         from results import summarize
         summarize(case_dir)
@@ -103,6 +116,7 @@ def plot_run_results(args: argparse.Namespace, waves: list[Path], cases: dict) -
         from plot_results_comparison import load_case, plot_comparison
         from plot_wave_time_history import plot_wave_time_history
 
+        motion_rows = []
         for wave in waves:
             selected = [cases[brace, wave.stem] for brace in args.braces]
             if len(selected) > 1:
@@ -118,7 +132,12 @@ def plot_run_results(args: argparse.Namespace, waves: list[Path], cases: dict) -
                                             gravity=float(status["gravity_acceleration_mm_s2"]),
                                             wave_dt=inputs["wave_dt_s"], scale=inputs["scale"],
                                             wave_name=wave.stem)
+            motion_rows.append(motion)
             print(f"Saved: {motion['image']}", flush=True)
+        with (output / "wave_summary.csv").open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=list(motion_rows[0]))
+            writer.writeheader()
+            writer.writerows(motion_rows)
 
     # Both diagrams use this completed run's geometry and constraints.
     single = next((brace for brace in args.braces if brace != "bflp"), None)
@@ -136,6 +155,7 @@ def main() -> None:
     scaling = parser.add_mutually_exclusive_group()
     scaling.add_argument("--scale", type=float, default=1.0, help="Multiplier of recorded acceleration")
     scaling.add_argument("--pga", type=float, help="Target PGA, in g")
+    scaling.add_argument("--gal", type=float, help="Target PGA, in gal (1 gal = 10 mm/s^2); uses actual model g")
     parser.add_argument("--analysis-dt", type=float, default=DEFAULT_ANALYSIS_DT,
                         help="Common integration base step for all selected braces; default: 0.002 s")
     parser.add_argument("--story", type=int, default=1, help="Story shown in hysteresis plots; default: 1")
@@ -146,16 +166,21 @@ def main() -> None:
     parser.add_argument("--build-only", action="store_true", help="Build, gravity and eigen checks")
     parser.add_argument("--parameters", type=Path, help="Tcl overrides sourced after 0.parameters.tcl")
     parser.add_argument("--no-plots", action="store_true", help="Skip all plots, comparisons and frame diagrams")
-    parser.add_argument("--output", type=Path, default=MODEL_DIR / "output")
+    parser.add_argument("--output", type=Path,
+                        help="Default: model output folder; --gal adds a target-intensity subfolder")
     parser.add_argument("--opensees", type=Path, default=ROOT / "OpenSeesChuckv2.exe")
     args = parser.parse_args()
     if args.story < 1:
         parser.error("--story must be positive")
     args.braces = list(dict.fromkeys(args.braces))
-    for name in ("scale", "pga", "analysis_dt", "wave_dt", "duration", "free_time"):
+    for name in ("scale", "pga", "gal", "analysis_dt", "wave_dt", "duration", "free_time"):
         value = getattr(args, name)
         if value is not None and (not np.isfinite(value) or value < 0 or (name in {"analysis_dt", "wave_dt", "duration"} and value == 0)):
             parser.error(f"--{name.replace('_', '-')} has an invalid value")
+    if args.output is None:
+        args.output = MODEL_DIR / "output"
+        if args.gal is not None:
+            args.output /= f"{args.gal:g}gal".replace(".", "p")
     if not args.opensees.is_file():
         parser.error(f"OpenSees executable not found: {args.opensees}")
     if args.parameters and not args.parameters.is_file():

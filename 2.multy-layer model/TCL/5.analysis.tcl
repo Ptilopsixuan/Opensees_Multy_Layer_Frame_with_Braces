@@ -2,11 +2,12 @@
 # Arguments: brace accelFile waveDt scale analysisDt npts outputDir buildOnly
 # Optional ninth argument: free-vibration duration (-1 keeps the parameter file).
 # Optional tenth argument: a Tcl file overriding selected default parameters.
+# Optional eleventh argument: target PGA in gal (-1 keeps the scale argument).
 set scriptDir [file dirname [file normalize [info script]]]
 source [file join $scriptDir function.tcl]
 source [file join $scriptDir 0.parameters.tcl]
-if {[llength $argv] < 8 || [llength $argv] > 10} {
-    puts stderr "Usage: OpenSees 5.analysis.tcl brace accelFile waveDt scale analysisDt npts outputDir buildOnly ?freeTime? ?parameters?"
+if {[llength $argv] < 8 || [llength $argv] > 11} {
+    puts stderr "Usage: OpenSees 5.analysis.tcl brace accelFile waveDt scale analysisDt npts outputDir buildOnly ?freeTime? ?parameters? ?targetPgaGal?"
     exit 1
 }
 lassign $argv braceType accelFile waveDt groundScale analysisDt motionPoints outputDir buildOnly
@@ -23,7 +24,7 @@ array set usedTags {}
 
 set failed [catch {
     if {$braceType ni {brb csc tsc lpsc bflp}} {error "Unknown brace type: $braceType"}
-    if {[llength $argv] == 10 && [lindex $argv 9] ne ""} {source [lindex $argv 9]}
+    if {[llength $argv] >= 10 && [lindex $argv 9] ne ""} {source [lindex $argv 9]}
     if {[llength $argv] >= 9 && [lindex $argv 8] >= 0} {set freeVibrationTime [lindex $argv 8]}
     # A negative analysisDt asks for the central parameter-file default.
     if {$analysisDt < 0} {
@@ -34,6 +35,28 @@ set failed [catch {
     if {$waveDt <= 0 || $analysisDt <= 0 || $groundScale < 0 || $motionPoints < 2} {error "Invalid ground-motion arguments"}
     validateParameters
     if {$minAnalysisDt > $analysisDt} {error "minAnalysisDt must not exceed analysisDt"}
+    # Resolve physical acceleration units with the same g used by Path below,
+    # including arbitrary Tcl expressions in parameter overrides. 1 gal = 10 mm/s^2.
+    if {$g <= 0 || $g >= Inf} {error "g must be finite and positive"}
+    set motionFile [open $accelFile r]
+    set motionValues [regexp -all -inline {\S+} [read $motionFile]]
+    close $motionFile
+    if {[llength $motionValues] != $motionPoints} {error "Saved acceleration count does not match motionPoints"}
+    set sourcePeakG 0.0
+    foreach value $motionValues {set sourcePeakG [expr {max($sourcePeakG,abs($value))}]}
+    unset motionValues
+    set targetPgaGal -1
+    if {[llength $argv] >= 11} {set targetPgaGal [lindex $argv 10]}
+    if {$targetPgaGal >= 0} {
+        if {$sourcePeakG <= 0} {error "Cannot normalize a zero record to a target PGA"}
+        set groundScale [expr {$targetPgaGal*10.0/($sourcePeakG*$g)}]
+        csvRow $statusFile [list target_pga_gal $targetPgaGal]
+    }
+    csvRow $statusFile [list source_pga_g $sourcePeakG]
+    csvRow $statusFile [list source_pga_gal [expr {$sourcePeakG*$g/10.0}]]
+    csvRow $statusFile [list ground_motion_scale $groundScale]
+    csvRow $statusFile [list pga_g [expr {$sourcePeakG*$groundScale}]]
+    csvRow $statusFile [list pga_gal [expr {$sourcePeakG*$groundScale*$g/10.0}]]
     csvRow $statusFile [list analysis_dt_s $analysisDt]
     csvRow $statusFile [list gravity_acceleration_mm_s2 $g]
     csvRow $statusFile {constraint_handler Plain}
