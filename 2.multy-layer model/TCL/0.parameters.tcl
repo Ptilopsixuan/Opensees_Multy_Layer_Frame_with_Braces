@@ -9,57 +9,58 @@ set rigidBrace {450 450 450 400 400 400 350 350 350}
 set rigidStiffnessFactor 10.0
 
 # H sections: {depth flangeWidth flangeThickness webThickness}, in mm.
-# Common preliminary welded-H schedule for all five brace models, stories 1-9.
-# Source: ../design/gravity_seismic_cn/final_member_brace_schedule.csv.
-# The CSV uses H x B x tw x tf; the Tcl lists below use H B tf tw.
+# User-supplied rolled-H schedule, common to all five brace models, stories 1-9.
+# Full H x B x tw x tf dimensions and references are listed in ../README.md.
+# The Tcl lists below use H B tf tw (flange thickness BEFORE web thickness).
+# Real-valued dimensions preserve fractional flange-centroid coordinates in Tcl.
 # Braced-bay columns.
 set columnShapes {
-    {650 650 40 20}
-    {600 600 32 20}
-    {500 500 32 25}
-    {450 450 32 16}
-    {450 450 25 16}
-    {400 400 20 16}
-    {350 350 16 12}
-    {300 300 14 8}
-    {250 250 10 6}
+    {458.0 417.0 50.0 30.0}
+    {458.0 417.0 50.0 30.0}
+    {428.0 407.0 35.0 20.0}
+    {428.0 407.0 35.0 20.0}
+    {400.0 400.0 21.0 13.0}
+    {400.0 400.0 21.0 13.0}
+    {350.0 350.0 19.0 12.0}
+    {350.0 350.0 19.0 12.0}
+    {350.0 350.0 19.0 12.0}
 }
 # Braced-bay beams.
 set beamShapes {
-    {600 500 32 12}
-    {600 500 32 12}
-    {600 500 32 12}
-    {600 500 25 16}
-    {600 500 25 12}
-    {600 500 20 16}
-    {600 500 20 12}
-    {600 450 20 12}
-    {600 450 16 12}
+    {400.0 200.0 13.0 8.0}
+    {400.0 200.0 13.0 8.0}
+    {400.0 150.0 13.0 8.0}
+    {400.0 150.0 13.0 8.0}
+    {400.0 150.0 13.0 8.0}
+    {400.0 150.0 13.0 8.0}
+    {400.0 150.0 13.0 8.0}
+    {400.0 150.0 13.0 8.0}
+    {350.0 175.0 11.0 7.0}
 }
 # Gravity-bay columns.
 set gravityColumnShapes {
-    {400 400 32 20}
-    {400 400 25 12}
-    {400 400 22 12}
-    {400 400 22 12}
-    {350 350 18 10}
-    {350 350 16 10}
-    {300 300 14 8}
-    {250 250 14 8}
-    {250 250 10 6}
+    {428.0 407.0 35.0 20.0}
+    {428.0 407.0 35.0 20.0}
+    {414.0 405.0 28.0 18.0}
+    {414.0 405.0 28.0 18.0}
+    {350.0 350.0 19.0 12.0}
+    {350.0 350.0 19.0 12.0}
+    {300.0 300.0 15.0 10.0}
+    {300.0 300.0 15.0 10.0}
+    {300.0 300.0 15.0 10.0}
 }
 set gravityColumnMultiplier 7.0
-# Gravity-bay beams: WH600x300x10x16 at every story (H x B x tw x tf).
+# Gravity-bay beams: HN350x175 at stories 1-8; HN300x150 at the roof.
 set gravityBeamShapes {
-    {600 300 16 10}
-    {600 300 16 10}
-    {600 300 16 10}
-    {600 300 16 10}
-    {600 300 16 10}
-    {600 300 16 10}
-    {600 300 16 10}
-    {600 300 16 10}
-    {600 300 16 10}
+    {350.0 175.0 11.0 7.0}
+    {350.0 175.0 11.0 7.0}
+    {350.0 175.0 11.0 7.0}
+    {350.0 175.0 11.0 7.0}
+    {350.0 175.0 11.0 7.0}
+    {350.0 175.0 11.0 7.0}
+    {350.0 175.0 11.0 7.0}
+    {350.0 175.0 11.0 7.0}
+    {300.0 150.0 9.0 6.5}
 }
 set gravityBeamMultiplier 6.5
 # Square tubes at brace ends: {outerWidth thickness}.
@@ -69,10 +70,9 @@ set rigidBraceShapes {
     {300.0 15.0} {300.0 15.0} {300.0 15.0}
 }
 # Yield force of EACH truss, not the sum of two BFLP trusses (N).
-# Adopt the rounded design axial forces as Fy, as requested; no equal sharing.
-# These values already include 1.15 and 1.4, rounded UP in 100 kN increments.
-# Fy (kN), stories 1-9: 5100 4600 4400 4100 3700 3200 2700 2000 1300.
-set braceYieldForces {5100000 4600000 4400000 4100000 3700000 3200000 2700000 2000000 1300000}
+# Use the supplied Fy directly, converting kN to N without further factors.
+# Fy (kN), stories 1-9: 650 540 522 497 462 418 361 289 192.
+set braceYieldForces {650000 540000 522000 497000 462000 418000 361000 289000 192000}
 
 set frameE 200000.0
 set frameG 79000.0
