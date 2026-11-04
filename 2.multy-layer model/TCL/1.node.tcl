@@ -1,4 +1,5 @@
 # Called after 0.parameters.tcl and function.tcl; do not rebuild here.
+# Elements: 1 + two-digit story + two-digit order.
 set floorLeftNodes {}
 set floorRightNodes {}
 set floorGravityNodes {}
