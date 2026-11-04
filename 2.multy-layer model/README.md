@@ -40,6 +40,10 @@ python "2.multy-layer model/PY/run.py" --gal 510
 
 默认重力后安装流程已通过五类模型的重力平衡和模态检查。重力前安装模式下，BFLP 在当前全部重力荷载下仍存在非正特征值问题，不能视为已验证稳定。
 
+TSC 与单层模型采用相同的旗形与断裂组合：先用 `SelfCentering - ElasticPP` 构造等效预应力机构，仅对该机构施加 `MinMax`，再加回独立摩擦支路。因此断裂前为整体自复位旗形，断裂后保留摩擦承载。内部编号依次为 `M+1 SelfCentering`、`M+2 ElasticPP`、`M+3 Parallel`、`M+4 MinMax`，最终材料号仍为 `M = 支撑单元号 × 100`。
+
+多层模型按各层实际安装净长计算 TSC 参数。当前首层所需的 `beta` 约为 `1.00059`，沿用多层模型已有的 `min(1, requestedBeta)` 处理，取自复位旗形的边界值 1；因此首层加载与卸载分支间距比目标 `2 Ffri` 小约 `0.0594%`，其余楼层无需限幅。`writeTscMaterialInfo` 仅将各层参数、所需及实际 `beta`、分支间距和断裂应变写入 `tsc_material_info.csv`，不参与本构计算；保留该文件用于核对上述差异。编号及材料完整命令同时记录在 `numbering.csv`。
+
 每层支撑跨梁的 `gravityBeamTotalLoad` 平分为三个集中力，位置直接由全跨 `Width` 计算为 `Width/4`、`Width/2`、`3*Width/4`，不再逐层指定坐标。这里的全跨包含两端刚性段；跨中荷载施加于已有节点，左右荷载换算到对应柔性梁单元的相对位置后施加。
 
 BFLP 求解策略直接保存在 `function.tcl`，点击 Run 与命令行均会启用，无需额外参数覆盖文件。首次按 Bisection 线搜索、Secant 线搜索、KrylovNewton（maxDim=8）、Broyden（8）、默认线搜索、Newton 的顺序尝试；后续优先使用上一步成功的算法，再依次尝试其他算法。每种算法最多 500 次全局迭代，所有策略失败后将时间步二分；连续 8 步无警告、无失败则逐级恢复步长。材料警告会缩小下一步，单纯警告缩步下限为基础步长的 1/16，真实不收敛仍受 `minAnalysisDt`、`maxSubdivisions` 控制。位移增量容差保持 `1e-7`，层间位移角终止阈值保持 10%。`adaptive_steps.csv` 记录重试和缩步，`status.csv` 另记录各算法接受步数及材料警告数。

@@ -27,22 +27,24 @@ set ptArea [expr {$k2 * $PTRatio / $EPT}]
 set ePTInit [expr {$Fpre / $ptArea / $EPT / 2.0}]
 set eyS [expr {$targetYieldForce / $k1}]
 set eFracture [expr {($euPT - $ePTInit) * 2.0 * $ptLength / $braceLength}]
-# SelfCentering provides the coupled activation/recentering rule. In OpenSees
-# 3.0 its branch spacing at equal strain is beta*Fy*(1-k2/k1), so this beta
-# preserves the original 2*Ffri spacing as well as k1, k2 and forward Fy.
+
+# SelfCentering provides the coupled activation/recentering rule.
+# In OpenSees 3.0 its branch spacing at equal strain is beta*Fy*(1-k2/k1),
+# so this beta preserves the original 2*Ffri spacing as well as k1, k2 and forward Fy.
 set tscFlagBeta [expr {2.0*$Ffri/($targetYieldForce*(1.0-$k2/$k1))}]
 if {$k2 <= 0.0 || $k2 >= $k1 || $tscFlagBeta <= 0.0 || $tscFlagBeta >= 1.0 || $eFracture <= $eyS} {
     error "TSC parameters do not permit a fully recentering flag with the specified friction and stiffness"
 }
+
 uniaxialMaterial SelfCentering 30011 $k1 $k2 $targetYieldForce $tscFlagBeta
-uniaxialMaterial ElasticPP 30013 [expr {$Ffri / $eyS}] $eyS
+uniaxialMaterial ElasticPP 30012 [expr {$Ffri / $eyS}] $eyS
 
 # Effective PT mechanism = total flag - friction. Only this mechanism fails;
 # the independent friction branch continues after the PT fracture threshold.
 # Before fracture the two friction copies cancel exactly, giving the flag.
-uniaxialMaterial Parallel 30014 30011 30013 -factors 1.0 -1.0
-uniaxialMaterial MinMax 30012 30014 -min [expr {-$eFracture}] -max $eFracture
-uniaxialMaterial Parallel 30010 30012 30013
+uniaxialMaterial Parallel 30013 30011 30012 -factors 1.0 -1.0
+uniaxialMaterial MinMax 30014 30013 -min [expr {-$eFracture}] -max $eFracture
+uniaxialMaterial Parallel 30010 30014 30012
 
 set area 1.0
 

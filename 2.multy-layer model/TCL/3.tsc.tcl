@@ -28,15 +28,17 @@ proc make_tsc {Fy elementTag L h theta} {
     set tscMaterials($elementTag) [dict create length $L Fy $Fy k1 $k1 k2 $k2 ey $ey Fpre $Fpre Ffri $Ffri requestedBeta $requestedBeta beta $beta requestedSpacing [expr {2*$Ffri}] actualSpacing $actualSpacing reduction $reduction fracture $eFracture]
 
     addMaterial $elementTag SelfCentering [expr {$mat+1}] $k1 $k2 $Fy $beta
-    addMaterial $elementTag ElasticPP [expr {$mat+3}] [expr {$Ffri/$ey}] $ey
+    addMaterial $elementTag ElasticPP [expr {$mat+2}] [expr {$Ffri/$ey}] $ey
     # Effective PT mechanism = intact flag - friction. MinMax cuts only that
     # mechanism; the independent friction branch survives PT fracture.
-    addMaterial $elementTag Parallel [expr {$mat+4}] [expr {$mat+1}] [expr {$mat+3}] -factors 1.0 -1.0
-    addMaterial $elementTag MinMax [expr {$mat+2}] [expr {$mat+4}] -min [expr {-$eFracture}] -max $eFracture
-    addMaterial $elementTag Parallel $mat [expr {$mat+2}] [expr {$mat+3}]
+    addMaterial $elementTag Parallel [expr {$mat+3}] [expr {$mat+1}] [expr {$mat+2}] -factors 1.0 -1.0
+    addMaterial $elementTag MinMax [expr {$mat+4}] [expr {$mat+3}] -min [expr {-$eFracture}] -max $eFracture
+    addMaterial $elementTag Parallel $mat [expr {$mat+4}] [expr {$mat+2}]
     return [list 1.0 $mat]
 }
 
+# Diagnostics only: report each installed core's parameters and any beta cap.
+# This export does not modify materials or participate in the analysis.
 proc writeTscMaterialInfo {path} {
     global tscMaterials
     set channel [open $path w]
