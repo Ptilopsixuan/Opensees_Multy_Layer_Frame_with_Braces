@@ -95,6 +95,65 @@ class GroundMotionScalingTest(unittest.TestCase):
         _, result = self.run_motion("zero_record", "--waves", str(zero_wave), "--gal", "510", success=False)
         self.assertIn("Cannot normalize a zero record", result.stderr)
 
+    def test_default_run_computes_three_distinct_target_intensities(self):
+        output = self.directory / "default_levels"
+        result = subprocess.run(
+            [sys.executable, str(RUNNER), "--braces", "brb", "--waves", str(self.wave),
+             "--wave-dt", "0.01", "--free-time", "0.01", "--no-plots", "--jobs", "2",
+             "--output", str(output)],
+            cwd=self.directory, text=True, capture_output=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        with (output / "run_status.csv").open(encoding="utf-8-sig", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 3)
+        self.assertEqual({r["status"] for r in rows}, {"completed"})
+        for level in (110, 300, 510):
+            case = output / f"{level}gal" / "brb" / self.wave.stem
+            inputs = json.loads((case / "input.json").read_text())
+            self.assertAlmostEqual(inputs["pga_gal"], level)
+            self.assertEqual(inputs["target_pga_gal"], level)
+            self.assertEqual(inputs["npts"], len(self.values))
+            self.assertIsNone(inputs["parameter_overrides"])
+            self.assert_recorded_peak(case, level)
+
+    def test_explicit_original_record_keeps_scale_one(self):
+        case, _ = self.run_motion("raw_record", "--scale", "1")
+        inputs = json.loads((case / "input.json").read_text())
+        self.assertIsNone(inputs["target_pga_gal"])
+        self.assertEqual(inputs["scale"], 1)
+        self.assert_recorded_peak(case, 245.4)
+
+    def test_one_click_defaults_produce_fifteen_cases_from_another_working_directory(self):
+        output = self.directory / "one_click"
+        result = subprocess.run(
+            [sys.executable, str(RUNNER), "--duration", "0.04", "--free-time", "0.02",
+             "--no-plots", "--output", str(output)],
+            cwd=self.directory, text=True, capture_output=True, timeout=90,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("COMPLETE: 15/15 cases", result.stdout)
+        with (output / "run_status.csv").open(encoding="utf-8-sig", newline="") as stream:
+            outcomes = list(csv.DictReader(stream))
+        expected = {(level, brace) for level in (110, 300, 510)
+                    for brace in ("brb", "csc", "tsc", "lpsc", "bflp")}
+        self.assertEqual({(float(row["target_pga_gal"]), row["brace"]) for row in outcomes}, expected)
+        self.assertEqual({row["status"] for row in outcomes}, {"completed"})
+        self.assertEqual({row["wave"] for row in outcomes}, {"RSN1118_KOBE_TDO000"})
+        with (output / "peak_response_summary.csv").open(encoding="utf-8-sig", newline="") as stream:
+            summary = list(csv.DictReader(stream))
+        self.assertEqual(len(summary), 15)
+        self.assertIn("15/15", (output / "README.md").read_text(encoding="utf-8"))
+        for row in outcomes:
+            case = Path(row["case_directory"])
+            inputs = json.loads((case / "input.json").read_text(encoding="utf-8"))
+            self.assertAlmostEqual(inputs["pga_gal"], float(row["target_pga_gal"]))
+            self.assertIsNone(inputs["parameter_overrides"])
+            np.testing.assert_allclose(np.loadtxt(case / "floor_disp.out")[-1, 0], 0.06, atol=1e-6)
+            for source in (MODEL_DIR / "TCL").glob("*.tcl"):
+                self.assertEqual((case / "source_snapshot" / source.name).read_bytes(), source.read_bytes())
+        self.assertFalse(list(output.rglob("*.png")))
+
 
 if __name__ == "__main__":
     unittest.main()

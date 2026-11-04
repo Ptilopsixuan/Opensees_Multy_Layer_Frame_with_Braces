@@ -1,6 +1,10 @@
 """Plot roof displacement from an existing floor_disp.out response history."""
 import argparse
 from pathlib import Path
+import sys
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import matplotlib
 matplotlib.use("Agg")

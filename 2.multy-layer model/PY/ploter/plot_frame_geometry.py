@@ -1,8 +1,8 @@
 """绘制完整框架的节点号、单元连接及单元号。
 
 从仓库根目录运行：
-    python "2.multy-layer model/PY/plot_frame_geometry.py"
-    python "2.multy-layer model/PY/plot_frame_geometry.py" --brace bflp
+    python "2.multy-layer model/PY/ploter/plot_frame_geometry.py" --numbering <numbering.csv>
+    python "2.multy-layer model/PY/ploter/plot_frame_geometry.py" --brace bflp --numbering <numbering.csv>
 
 读取已有 numbering.csv 中的坐标和连接关系，不调用 OpenSees。
 """
@@ -15,6 +15,10 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
+import sys
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import matplotlib
 
@@ -23,7 +27,7 @@ import matplotlib.pyplot as plt
 from matplotlib.transforms import Bbox
 
 
-MODEL_DIR = Path(__file__).resolve().parents[1]
+from ploter import MODEL_DIR
 NODE_COLOR = "#1763a6"
 ELEMENT_COLOR = "#ad3328"
 

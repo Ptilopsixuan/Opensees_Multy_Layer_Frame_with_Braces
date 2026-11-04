@@ -1,6 +1,11 @@
 """Plot brace hysteresis against story drift by default."""
 import argparse
 from pathlib import Path
+import sys
+
+# 支持直接按文件路径运行，同时允许作为 ploter 模块导入。
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import matplotlib
 matplotlib.use("Agg")

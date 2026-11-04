@@ -30,9 +30,9 @@
 
 ## 多层模型的自适应时程步长
 
-`2.multy-layer model/PY/run.py` 默认启用自适应积分，基础步长由 `TCL/0.parameters.tcl` 的 `analysisTimeStep` 指定；BFLP 显式串联模式使用 `bflpAnalysisTimeStep`。两者均可用 `--analysis-dt` 覆盖。
+`2.multy-layer model/PY/run.py` 默认启用自适应积分，五类支撑的基础步长统一由 `TCL/0.parameters.tcl` 的 `analysisTimeStep` 指定，可用 `--analysis-dt` 覆盖。时程收敛迭代上限统一由 `maxIterations` 指定。
 
-- 不收敛时保留原有三种求解算法的重试；都失败后，将当前步长减半，从上一个已提交状态重试。成功后继续使用缩小的步长。
+- 不收敛时依次重试求解算法，BFLP 优先使用线搜索并优先重用上一步成功的算法；都失败后，将当前步长减半，从上一个已提交状态重试。成功后继续使用缩小的步长。
 - 每次试算后读取新的求解器日志，检测负 R、`SetMP()` 不收敛和异常应力／切线／试算应变。若该步已经收敛并提交，则从下一步减半，不重放已经提交的材料历史。
 - 连续 `stepRecoverySteps` 个步没有警告且无需失败重试后，将步长加倍恢复，最大为基础步长；默认等待 8 步。
 - 警告单独触发的缩步最多为 `warningMaxSubdivisions` 次二分，默认 4，即基础步长的 1/16。持续警告仍保留在日志中；不收敛可以继续缩步，受原有 `minAnalysisDt` 和 `maxSubdivisions` 限制。
@@ -56,18 +56,18 @@
 也可直接读取已有结果绘图，无需重新计算。以下命令从项目根目录运行：
 
 ```powershell
-python '2.multy-layer model/PY/plot_roof_displacement.py' '2.multy-layer model/output/brb/RSN1118_KOBE_TDO000'
+python '2.multy-layer model/PY/ploter/plot_roof_displacement.py' '2.multy-layer model/output/110gal/brb/RSN1118_KOBE_TDO000'
 ```
 
 ## 多层模型的已有结果对比
 
-直接运行 `2.multy-layer model/PY/plot_results_comparison.py`，自动读取 `2.multy-layer model/output/<支撑类型>/<算例名>` 中已有的完整结果，按工况分别生成四张叠加对比图，无需重新运行 OpenSees：
+单独运行 `2.multy-layer model/PY/ploter/plot_results_comparison.py` 时，用 `--input-root` 指定某档强度目录，读取其中已有的完整结果，生成四张叠加对比图，无需重新运行 OpenSees。例如对比 110 gal：
 
 ```powershell
-python '2.multy-layer model/PY/plot_results_comparison.py'
+python '2.multy-layer model/PY/ploter/plot_results_comparison.py' --input-root '2.multy-layer model/output/110gal'
 ```
 
-默认输出到 `2.multy-layer model/output/comparison/<算例名>/`：
+上述命令默认输出到 `2.multy-layer model/output/110gal/`：
 
 - `max_drift_comparison.png`：各层最大绝对层间位移角。
 - `residual_drift_comparison.png`：各层在整个自由振动段内的最大值与最小值之平均的绝对值。
@@ -83,7 +83,7 @@ python '2.multy-layer model/PY/plot_results_comparison.py'
 可选参数：`--input-root` 指定结果根目录，`--output` 指定对比输出目录，`--cases` 选择地震动／算例名，`--braces` 选择支撑类型，`--story` 选择滞回对比楼层。例如：
 
 ```powershell
-python '2.multy-layer model/PY/plot_results_comparison.py' --cases RSN1118_KOBE_TDO000 --braces brb csc tsc lpsc bflp --story 1
+python '2.multy-layer model/PY/ploter/plot_results_comparison.py' --input-root '2.multy-layer model/output/110gal' --cases RSN1118_KOBE_TDO000 --braces brb csc tsc lpsc bflp --story 1
 ```
 
 对比程序的验证可从项目根目录运行：
@@ -112,20 +112,22 @@ python '2.multy-layer model/PY/plot_wave_time_history.py'
 
 支持 `--units g` 或 `--units m/s2` 切换单位，`--gravity` 指定 g 换算值（mm/s²），`--wave-dir` 更换波形目录，`--waves` 选择具体波形文件，`--output` 指定图片保存目录。
 
-## BFLP 在重力平衡后安装
+## 五类支撑统一在重力平衡后安装
 
-`2.multy-layer model/TCL/0.parameters.tcl` 的 `bflpInstallAfterGravity` 设为 `1` 时：先由不含 BFLP 核心 truss 的框架承担全部已定义重力，保持梁柱和支撑端部刚性段的重力变形、内力及材料历史，再安装全新的 BFLP 核心单元。此后执行零荷载增量平衡，检查支撑外部轴力与轴向变形接近零，最后计算已安装模型的周期并施加地震。其他支撑仍在重力前安装。当前默认 `1`，避免重力提前使 BFLP 进入开缝后的低刚度分支；改回 `0` 可恢复 BFLP 与框架共同承担重力的模式。
+`2.multy-layer model/TCL/0.parameters.tcl` 的 `braceInstallAfterGravity` 对 BRB、CSC、TSC、LPSC、BFLP 五类支撑统一生效。默认设为 `1`：先由不含支撑核心 truss 的框架承担全部已定义重力，保持梁柱和支撑端部刚性段的重力变形、内力及材料历史，再安装全新的支撑核心单元。此后执行零荷载增量平衡，检查支撑外部轴力与轴向变形接近零，最后计算已安装模型的周期并施加地震。设为 `0` 时，五类支撑均在重力加载前安装，与框架共同承担重力。
 
 该选项表示实际的“框架先承重、支撑后安装”施工假定；既有重力不会重新分配给新装支撑，后续荷载增量仍由完整结构承担。BFLP 的内部碟簧预压参数不变；零外部轴力不表示取消内部预压。当前所有已定义重力均在安装前施加，未另行划分安装后的活荷载阶段。
+
+统一为重力后安装时，五类模型均通过当前全部重力荷载下的平衡及模态检查。切回 `braceInstallAfterGravity=0` 时，BFLP 在当前全部重力荷载下仍出现非正特征值；该单阶段模式的稳定性问题尚未解决。回归测试使用较小的非零重力荷载验证开关的重力前安装路径。
 
 OpenSees 的 `truss` 在创建时记录已提交的端点相对位移，将其作为零应变参考，见 [OpenSees 3.0 源码](https://github.com/OpenSees/OpenSees/blob/v3.0.0/SRC/element/truss/Truss.cpp)。支撑本构的长度参数和水平分力投影同步使用实际安装长度与方向；框架节点位移不清零。
 
 `brace_info.csv` 新增 `installation_stage`、`nominal_length_mm`、`cos_x`；`length_mm` 为安装参考长度。`installation_brace_state.csv` 保存新装支撑的力、变形和材料状态，`status.csv` 记录安装阶段及最大安装轴力、变形。`periods_initial.csv` 在分阶段模式下对应未安装支撑、未加载重力的框架；`periods.csv` 对应重力平衡并装好支撑后的结构。结果对比会按支撑安装阶段分组。
 
-可用 `--build-only --output <独立目录>` 检查当前流程；物理回归检查验证重力变形及框架内力保留、18 根新装支撑无初始外部轴力，以及后续水平荷载下支撑能够受力：
+可用 `--build-only --output <独立目录>` 检查当前流程；安装回归检查验证五类支撑的统一施工阶段、新装支撑无初始外部轴力、重力平衡及安装后的模态状态：
 
 ```powershell
-& ./OpenSeesChuckv2.exe '2.multy-layer model/tests/bflp_installation.tcl'
+python -m unittest discover -s '2.multy-layer model/tests' -p 'test_brace_installation.py'
 ```
 
 ## 九层真实空间框架
@@ -136,19 +138,19 @@ OpenSees 的 `truss` 在创建时记录已提交的端点相对位移，将其�
 python '3.real 3D frame/PY/run.py' --jobs 5
 ```
 
-## 多层 BFLP 的显式串联求解
+## 多层 BFLP 的串并联材料
 
-多层目录已采用显式 BFLP 与耦合自复位 TSC；九层参数适配、首层 TSC 旗形参数上限处理，以及五类支撑同工况运行命令见 [多层模型说明](2.multy-layer%20model/README.md)。
+多层目录采用 BFLP 串并联材料与耦合自复位 TSC；九层参数适配、首层 TSC 旗形参数上限处理，以及五类支撑同工况运行命令见 [多层模型说明](2.multy-layer%20model/README.md)。
 
-单层滞回目录也已接入同一显式网络思路，默认从原有 `1.brace hysteresis/PY/run.py` 入口运行；二维网络独立定义于 `TCL/2.bflp-network.tcl`。本目录保留其原有碟簧行程及 `10000` 刚度系数，运行方式、单根／组合响应及验证见 [单层滞回说明](1.brace%20hysteresis/README.md)。
+单层滞回目录的显式网络从 `1.brace hysteresis/PY/run.py` 入口运行；二维网络独立定义于 `TCL/2.bflp-network.tcl`。本目录保留其原有碟簧行程及 `10000` 刚度系数，运行方式、单根／组合响应及验证见 [单层滞回说明](1.brace%20hysteresis/README.md)。
 
-`2.multy-layer model/TCL/0.parameters.tcl` 默认使用 `bflpFormulation explicit`：棘轮分支、ReinforcingSteel 和碟簧通过无质量内部节点与 truss 单元组成等效串联网络，绕开 OpenSees 3.0.0 中嵌套 Series 的内部迭代及失败回退问题。耗能钢仍使用 ReinforcingSteel，碟簧、预压、齿距和各层 Fy 不变。限位刚度与软分支系数沿用当前设置的 100，分别集中到 `bflp(penaltyFactor)`、`bflp(regularizationFactor)`。
+多层 BFLP 固定使用 ElasticPPGap、Ratchet、ReinforcingSteel 和碟簧的 Series/Parallel 材料装配，每根物理支撑对应单个 truss；状态记录中的 `bflp_formulation` 为 `series`。罚刚度系数与弹性正则化分母分别由 `bflp(penaltyFactor)`、`bflp(regularizationFactor)` 控制，当前均为 `10000`。
 
-BFLP 显式网络默认基础步长 `bflpAnalysisTimeStep=0.002 s`，优先完整 Newton，失败后再尝试 NewtonLineSearch、KrylovNewton 和自适应缩步，位移容差仍为 `1e-7`。`--analysis-dt` 可覆盖基础步长；其他支撑仍用原来的基础步长及算法顺序。切换 `bflpFormulation series` 可重现旧的单 truss 嵌套材料实现。
+五类支撑共用基础步长 `analysisTimeStep=0.002 s` 和时程迭代上限 `maxIterations=500`。BFLP 保留线搜索优先、重用上一步成功算法和自适应缩步的求解策略，位移容差为 `1e-7`。`--analysis-dt` 可覆盖基础步长。
 
 已有对比程序要求基础积分步长一致；要将五类支撑放入同一工况对比，可统一指定 `--analysis-dt 0.002`。
 
-支撑主编号仍对应其总体轴力；`brace_deformation.out` 为物理两端的总体轴向变形，而不是某一个内部支路的变形。内部编号、标距和约束见 [编号说明](2.multy-layer%20model/0.numbering.md)，几何图隐藏仅用于计算的内部节点。
+支撑主编号对应单个 truss 的总体轴力；`brace_deformation.out` 记录其总体轴向变形。编号、标距和约束见 [编号说明](2.multy-layer%20model/0.numbering.md)。
 
 从仓库根目录运行，建议单独保存新结果：
 

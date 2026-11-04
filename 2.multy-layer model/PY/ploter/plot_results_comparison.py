@@ -12,6 +12,9 @@ import json
 from pathlib import Path
 import sys
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -21,7 +24,7 @@ from results import (END_TIME_TOLERANCE_S, RESIDUAL_METHOD, brace_lateral_histor
                      roof_displacement_history, table)
 
 
-MODEL_DIR = Path(__file__).resolve().parents[1]
+from ploter import MODEL_DIR
 BRACES = ("brb", "csc", "tsc", "lpsc", "bflp")
 COLORS = dict(zip(BRACES, ("#2b6cb0", "#c23b22", "#2f855a", "#805ad5", "#d69e2e")))
 
@@ -51,8 +54,8 @@ def parameter_digest(path: Path) -> str | None:
 
 
 def comparison_condition(case: Case) -> dict:
-    # Installation is a recorded property of each brace scheme. The shared
-    # parameter file may deliberately install BFLP after frame gravity.
+    # Installation is recorded separately; the shared parameter file controls
+    # whether brace cores are installed after gravity for all brace types.
     return {key: value for key, value in case.condition.items() if key != "brace_installation_stage"}
 
 

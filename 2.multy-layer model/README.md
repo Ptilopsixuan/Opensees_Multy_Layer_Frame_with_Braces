@@ -12,7 +12,17 @@
 python "2.multy-layer model/PY/run.py"
 ```
 
-默认计算全部五类支撑及 `waves/` 下所有 AT2 地震波。当前为 Kobe 原记录，输入倍率 1.0，地震时长 139.99 s，随后自由振动 30 s。`run.py` 中的 `DEFAULT_ANALYSIS_DT` 为五类统一基础步长，默认 `0.002 s`；不收敛时由 Tcl 自适应缩步。
+默认计算 **Kobe 波 × 110、300、510 gal × BRB、CSC、TSC、LPSC、BFLP，共 15 个算例**。直接点击运行会先核对已有结果，复用输入和 Tcl 源码完全一致、进程正常退出且时程完整的算例，计算其余算例，再自动生成各算例图片、各强度对比和总汇总。中断后再次点击即可继续完成这批算例；尚未完成的单个算例从零重算，不拼接时程。全部成功后显示 `COMPLETE: 15/15 cases`。
+
+默认波固定为 `waves/RSN1118_KOBE_TDO000.AT2`，向 `waves/` 添加其他波不会改变这 15 个默认算例；需要其他波时使用 `--waves` 指定。每档均使用完整的 139.99 s 地震记录，随后自由振动 30 s。`run.py` 顶部的 `DEFAULTS` 集中设置支撑、波、强度、并发数、重试次数、结果复用及绘图楼层；命令行参数可覆盖这些设置。`TCL/0.parameters.tcl` 中的 `analysisTimeStep` 指定五类统一基础步长，默认 `0.002 s`；不收敛时由 Tcl 自适应缩步。
+
+默认同时运行 4 个独立求解进程，优先启动耗时较长的 BFLP；每 30 s 输出各进程的响应时刻。Python 在主线程准备输入、轮询子进程及后处理；并发只发生在独立的 OpenSees 进程中。全部求解结束后串行统计和绘图。可用 `--jobs 1` 改为逐个计算。各算例的实际 PGA、完成状态、进程退出码和耗时都会保存。
+
+完整控制台输出追加到 `output/run.log`；`run_status.csv` 在运行期间实时更新，`run_state.json` 记录当前处于求解、后处理、绘图还是报告阶段，以及错误信息。`python_fault.log` 用于在 Python 原生崩溃时尽可能保留调用栈；这不能保证修复解释器或原生库问题。某张图失败时继续处理其他结果，并保留数值汇总，最终返回失败状态。
+
+需要全部重新计算时，将 `run.py` 中 `resume` 改为 `False`，或运行时传入 `--rerun`。即使算例 `status.csv` 写有 `completed`，缺少正常退出的 `process.json`、输入有变化或响应数据不完整，也会重新计算。
+
+遇到 Windows 原生访问冲突 `0xc0000005`，Python 默认最多重新启动 2 次独立求解进程，使用完全相同的输入从零计算。失败现场保存在算例内的 `failed_attempt_XX/`，进程尝试记录见 `process.json`；不拼接中断时程。普通 Tcl 错误或求解不收敛仍直接报告失败。重跑用尽后同样失败，不保证重启能修复求解器本身的问题。
 
 需要将地震动峰值加速度调幅至 **510 gal** 时，从项目根目录运行：
 
@@ -20,11 +30,21 @@ python "2.multy-layer model/PY/run.py"
 python "2.multy-layer model/PY/run.py" --gal 510
 ```
 
+显式指定三档为 `--gal 110 300 510`；需要原始记录则使用 `--scale 1`。原始记录约 290.58 gal，其 BFLP 曾在 70.856 s 发生 OpenSees 原生访问冲突，因此三档成功不能推广为原始记录已修复。
+
 `--gal` 以绝对加速度最大值为 PGA，按统一倍率缩放整条记录，保留正负方向、采样间隔与时长。换算为 `倍率 = 目标 PGA(gal) × 10 / (原记录 PGA(g) × 模型 g(mm/s²))`；模型 g 在 Tcl 参数覆盖生效后读取，与实际施加的地震加速度一致。当前 `g=9816 mm/s²`，510 gal 对应约 0.51956 g。若使用 `--duration`，以截取后的记录峰值计算倍率。
 
-使用 `--gal 510` 且未指定 `--output` 时，结果保存至 `output/510gal/`，其内部沿用下述输出结构。其他目标强度各有对应目录；显式 `--output` 则使用指定目录。各算例 `input.json`、`status.csv` 保存原始 PGA、目标 PGA、实际 PGA、倍率及模型 g；`accel_g.txt` 保留未乘倍率的数据，求解器通过 Path 的 factor 施加倍率。地震波图与顶层 `wave_summary.csv` 使用调幅后的实际输入。
+默认三档结果分别保存至 `output/110gal/`、`output/300gal/`、`output/510gal/`。指定单档并传入 `--output` 时直接使用该目录；多档则在指定目录内创建各强度子目录。各算例 `input.json`、`status.csv` 保存原始 PGA、目标 PGA、实际 PGA、倍率及模型 g；`accel_g.txt` 保留未乘倍率的数据，求解器通过 Path 的 factor 施加倍率。地震波图与各档 `wave_summary.csv` 使用调幅后的实际输入。
 
-各层截面、屈服力、重力、材料、阻尼和自由振动时长等参数集中在 `TCL/0.parameters.tcl`。BFLP 默认采用显式网络，其核心在框架重力平衡后安装；其余四类支撑在重力加载前安装。安装方式由 `bflpInstallAfterGravity` 控制，实际阶段写入各算例状态和对比清单。
+各层截面、屈服力、重力、材料、阻尼和自由振动时长等参数集中在 `TCL/0.parameters.tcl`。五类支撑统一使用 `analysisTimeStep` 作为基础分析步长、`maxIterations` 作为时程收敛迭代上限；`--analysis-dt` 可覆盖基础步长。BFLP 采用原来的 ElasticPPGap、Ratchet、ReinforcingSteel 和碟簧材料串并联装配，每根物理支撑只创建一个 truss，每层两根交叉支撑，共 18 个 truss。多层模型只保留此串并联材料实现，状态记录中的 `bflp_formulation` 固定为 `series`。ElasticPPGap 罚刚度系数和弹性正则化分母恢复为历史原值 `10000`。五类支撑统一由 `braceInstallAfterGravity` 控制安装阶段：默认 `1`，先由框架承担重力，再安装支撑核心；设为 `0` 时，所有支撑均在重力加载前安装。实际阶段写入各算例状态和对比清单。
+
+默认重力后安装流程已通过五类模型的重力平衡和模态检查。重力前安装模式下，BFLP 在当前全部重力荷载下仍存在非正特征值问题，不能视为已验证稳定。
+
+每层支撑跨梁的 `gravityBeamTotalLoad` 平分为三个集中力，位置直接由全跨 `Width` 计算为 `Width/4`、`Width/2`、`3*Width/4`，不再逐层指定坐标。这里的全跨包含两端刚性段；跨中荷载施加于已有节点，左右荷载换算到对应柔性梁单元的相对位置后施加。
+
+BFLP 求解策略直接保存在 `function.tcl`，点击 Run 与命令行均会启用，无需额外参数覆盖文件。首次按 Bisection 线搜索、Secant 线搜索、KrylovNewton（maxDim=8）、Broyden（8）、默认线搜索、Newton 的顺序尝试；后续优先使用上一步成功的算法，再依次尝试其他算法。每种算法最多 500 次全局迭代，所有策略失败后将时间步二分；连续 8 步无警告、无失败则逐级恢复步长。材料警告会缩小下一步，单纯警告缩步下限为基础步长的 1/16，真实不收敛仍受 `minAnalysisDt`、`maxSubdivisions` 控制。位移增量容差保持 `1e-7`，层间位移角终止阈值保持 10%。`adaptive_steps.csv` 记录重试和缩步，`status.csv` 另记录各算法接受步数及材料警告数。
+
+本次运行的结果索引为 `output/README.md`，`peak_response_summary.csv` 保存各算例峰值、残余响应和材料警告数，`run_status.csv` 汇总成功与失败。`--no-plots` 仅跳过图片，仍生成数值汇总与结果索引。仅将求解器报告完成、进程正常退出且覆盖目标终点的响应用于完整结果统计；失败算例保留日志并使入口返回非零退出码。
 
 运行顺序：计算五类支撑并保存各自响应与统计图；全部完成后自动绘制四类响应对比及本次实际输入的地震波，再根据本次导出的节点、单元与约束绘制两类框架图。无需逐个运行绘图脚本。
 
@@ -65,17 +85,20 @@ python "2.multy-layer model/PY/run.py" --gal 510
 
 ## PY 文件夹
 
+日常入口保留在 `PY/`；运行管理放在 `runner/`，六个绘图工具统一放在 `ploter/`。详细分工见 [Python 文件说明](PY/README.md)。
+
 | 文件 | 用途 |
 | --- | --- |
 | `run.py` | 统一入口：计算、保存输入与 Tcl 快照、检查完成状态、统计并组织全部绘图 |
+| `run_report.py` | 汇总本次各强度的完整结果，生成结果索引及三档位移角对比图 |
 | `results.py` | 读取 AT2／纯数值地震波、响应时程，计算层间位移角、残余位移角及支撑合成水平力 |
-| `plot_max_drift.py` | 各层最大绝对层间位移角 |
-| `plot_res_drift.py` | 各层残余层间位移角绝对值 |
-| `plot_roof_displacement.py` | 屋顶水平位移时程 |
-| `plot_brace_hysteresis.py` | 指定层各支撑轴力滞回及 BFLP 合成水平响应 |
-| `plot_results_comparison.py` | 五类支撑的最大／残余位移角、屋顶位移、合成水平滞回对比；核对共同地震动、参数与分析设置 |
+| `ploter/plot_max_drift.py` | 各层最大绝对层间位移角 |
+| `ploter/plot_res_drift.py` | 各层残余层间位移角绝对值 |
+| `ploter/plot_roof_displacement.py` | 屋顶水平位移时程 |
+| `ploter/plot_brace_hysteresis.py` | 指定层各支撑轴力滞回及 BFLP 合成水平响应 |
+| `ploter/plot_results_comparison.py` | 五类支撑的最大／残余位移角、屋顶位移、合成水平滞回对比；核对共同地震动、参数与分析设置 |
 | `plot_wave_time_history.py` | 地震波加速度时程；由主入口调用时使用本次实际截取和调幅后的输入 |
-| `plot_frame_geometry.py` | 从本次 `numbering.csv` 绘制完整框架节点、单元连接及编号 |
+| `ploter/plot_frame_geometry.py` | 从本次 `numbering.csv` 绘制完整框架节点、单元连接及编号 |
 | `plot_frame_constraints.py` | 从同一编号清单绘制 fix、equalDOF 与梁端转动弹簧示意 |
 
 ## TCL 文件夹
@@ -86,36 +109,45 @@ python "2.multy-layer model/PY/run.py" --gal 510
 | `1.node.tcl` | 节点坐标、质量与节点约束 |
 | `2.element.tcl` | 梁柱、刚性段及转动弹簧 |
 | `3.brb.tcl`、`3.csc.tcl`、`3.tsc.tcl`、`3.lpsc.tcl`、`3.bflp.tcl` | 各类支撑材料与参数换算 |
-| `3.bflp-network.tcl` | BFLP 显式串联网络及支路响应 |
 | `4.brace.tcl` | 支撑安装、重力后安装阶段及支撑信息导出 |
 | `5.analysis.tcl` | 重力平衡、模态分析、地震时程、记录器及完成状态 |
-| `function.tcl` | 编号导出、截面计算、参数检查与自适应求解等公共函数 |
+| `function.tcl` | 输出初始化与信息导出、截面计算、单元创建、参数检查及自适应求解等公共函数 |
 
 ## 输出
 
-当前单条 Kobe 波的默认输出结构如下，顶层有五个支撑结果文件夹、九张共用图片，以及对比汇总和清单：
+当前单条 Kobe 波的默认输出结构如下；三档强度各含五类支撑结果与同强度对比：
 
 ```text
 output/
-├── brb/RSN1118_KOBE_TDO000/
-├── csc/RSN1118_KOBE_TDO000/
-├── tsc/RSN1118_KOBE_TDO000/
-├── lpsc/RSN1118_KOBE_TDO000/
-├── bflp/RSN1118_KOBE_TDO000/
-├── max_drift_comparison.png
-├── residual_drift_comparison.png
-├── roof_displacement_comparison.png
-├── brace_hysteresis_comparison.png
-├── frame_geometry_single_diagonal.png
-├── frame_geometry_bflp.png
-├── frame_constraints_single_diagonal.png
-├── frame_constraints_bflp.png
-├── RSN1118_KOBE_TDO000_acceleration.png
-├── comparison_summary.csv
-└── comparison_manifest.json
+├── README.md
+├── run_status.csv
+├── peak_response_summary.csv
+├── run_manifest.json
+├── max_drift_all_levels.png
+├── residual_drift_all_levels.png
+├── 110gal/                     # 同 510gal 内部结构
+├── 300gal/                     # 同 510gal 内部结构
+└── 510gal/
+    ├── brb/RSN1118_KOBE_TDO000/
+    ├── csc/RSN1118_KOBE_TDO000/
+    ├── tsc/RSN1118_KOBE_TDO000/
+    ├── lpsc/RSN1118_KOBE_TDO000/
+    ├── bflp/RSN1118_KOBE_TDO000/
+    ├── max_drift_comparison.png
+    ├── residual_drift_comparison.png
+    ├── roof_displacement_comparison.png
+    ├── brace_hysteresis_comparison.png
+    ├── frame_geometry_single_diagonal.png
+    ├── frame_geometry_bflp.png
+    ├── frame_constraints_single_diagonal.png
+    ├── frame_constraints_bflp.png
+    ├── RSN1118_KOBE_TDO000_acceleration.png
+    ├── wave_summary.csv
+    ├── comparison_summary.csv
+    └── comparison_manifest.json
 ```
 
-每个“支撑／地震波”算例文件夹保存响应 `.out`、`floors.csv` 层高、`brace_info.csv` 支撑信息、`numbering.csv` 节点／单元／约束、`periods.csv` 重力后一阶及高阶周期，以及最大位移角、残余位移角、屋顶位移和滞回图。另有 `input.json` 输入、`status.csv` 状态、求解日志、参数及 `source_snapshot/` Tcl 快照。BFLP 额外保存合成水平响应 CSV 和图片。
+每个“支撑／地震波”算例文件夹保存响应 `.out`、`floors.csv` 层高、`brace_info.csv` 支撑信息、`numbering.csv` 节点／单元／约束、`periods.csv` 重力后一阶及高阶周期，以及最大位移角、残余位移角、屋顶位移和滞回图。另有 `input.json` 输入、`status.csv` 状态、`process.json` 退出码与耗时、求解日志、参数及 `source_snapshot/` Tcl 快照。BFLP 额外保存合成水平响应 CSV 和图片。
 
 `story_drift.csv`、`drift_summary.csv` 及 `comparison_summary.csv` 中的位移角为无量纲，图片显示为百分数。残余位移角取整个自由振动段内有符号响应最大、最小值的平均，再取绝对值；不是最终时刻的单点值。
 
@@ -134,7 +166,10 @@ python "2.multy-layer model/PY/run.py" --waves "waves/RSN1118_KOBE_TDO000.AT2" -
 | `--braces brb bflp` | 只计算指定支撑，生成相应图示与对比 |
 | `--waves 文件路径` | 指定一条或多条地震波；纯数值加速度文件以 g 为单位，另传 `--wave-dt` |
 | `--analysis-dt 0.002` | 所选支撑统一使用的基础积分步长，单位 s |
-| `--scale 1.0`、`--pga 0.3`、`--gal 510` | 分别指定输入倍率、目标 PGA（g）、目标 PGA（gal），三者互斥 |
+| `--scale 1.0`、`--pga 0.3`、`--gal 110 300 510` | 分别指定输入倍率、目标 PGA（g）、一档或多档目标 PGA（gal），三者互斥 |
+| `--jobs 4` | 同时运行的独立求解进程数；默认为 4，绘图始终串行 |
+| `--process-retries 2` | 原生访问冲突后的额外重跑次数；0 表示不重跑，所有尝试均保留证据 |
+| `--resume` / `--rerun` | 默认复用经核对的完整结果；`--rerun` 强制重算所有选中算例 |
 | `--story 1` | 各支撑滞回及合成滞回对比所展示的层号 |
 | `--x-axis brace_strain` | 将各支撑轴力滞回图切换为轴向形变率；合成水平响应及其对比使用层间位移角 |
 | `--duration 2 --free-time 1` | 截取 2 s 地震波并追加 1 s 自由振动，适合检查运行流程 |
@@ -142,9 +177,9 @@ python "2.multy-layer model/PY/run.py" --waves "waves/RSN1118_KOBE_TDO000.AT2" -
 | `--build-only` | 只完成建模、重力与模态检查，并绘制框架图 |
 | `--no-plots` | 跳过全部图片、共用对比及框架图，保留主要计算与响应统计 |
 
-`0.numbering.md` 可查阅编号规则；`tests/` 中的 Tcl 文件为独立本构校核脚本，不由主入口调用。
+`0.numbering.md` 可查阅编号规则。BFLP 的材料警告和力—变形响应需结合具体记录另外评估；全局时程完成不等于材料内部迭代完全收敛。
 
-调幅回归检查直接用 OpenSees 短时程验证施加到结构的加速度、g／gal 等价性及覆盖模型 g 后的换算；终点检查另有舍入／截断记录测试：
+调幅回归检查直接用 OpenSees 短时程验证施加到结构的加速度、g／gal 等价性、覆盖模型 g 后的换算、默认三档目录及显式原波倍率；终点检查另有舍入／截断记录测试：
 
 ```powershell
 python -m unittest discover -s "2.multy-layer model/tests"

@@ -24,7 +24,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
-from plot_frame_geometry import MODEL_DIR, Element, Node, read_geometry
+from ploter.plot_frame_geometry import MODEL_DIR, Element, Node, read_geometry
 
 
 DOFS = ("UX", "UY", "UZ", "RX", "RY", "RZ")
@@ -133,16 +133,22 @@ def validate_diagram(nodes: dict[int, Node], elements: dict[int, Element],
     """详图按本模型的节点角色绘制；结构规则改变时拒绝输出过时示意。"""
     layers = max(node.story for node in nodes.values())
     expected_ties = set()
+    joint_pairs = set()
     for story in range(1, layers + 1):
         n = 10000 + 100 * story
         left, right = (n + 101, n + 104) if story < layers else (n + 3, n + 6)
-        expected_ties.update({(n + 50, left, (1,)), (n + 50, right, (1,)),
-                              (n + 50, n + 52, (1, 3)), (n + 50, n + 53, (1, 3))})
+        expected_ties.update({(n + 50, left, (1,)), (n + 50, right, (1,))})
+        joint_pairs.update({(n + 50, n + 52), (n + 50, n + 53)})
     roof = 10000 + 100 * layers
     expected_ties.update({(roof + 7, roof + 47, (1, 2, 3, 4, 6)),
                           (roof + 9, roof + 48, (1, 2, 3, 4, 6))})
     actual_ties = {(tie.master, tie.slave, tie.dofs) for tie in ties}
-    if actual_ties != expected_ties or len(ties) != len(expected_ties):
+    # Current joints tie every DOF except spring-controlled RY. Older exports
+    # fixed the out-of-plane DOFs directly and tied only UX/UZ.
+    joint_dofs = next((dofs for dofs in ((1, 2, 3, 4, 6), (1, 3))
+                       if actual_ties == expected_ties | {
+                           (master, slave, dofs) for master, slave in joint_pairs}), None)
+    if joint_dofs is None or len(ties) != len(actual_ties):
         raise ValueError("equalDOF 规则已改变，需要同步更新详图")
     masters = {tie.master for tie in ties}
     if masters & {tie.slave for tie in ties}:
@@ -152,7 +158,7 @@ def validate_diagram(nodes: dict[int, Node], elements: dict[int, Element],
             raise ValueError("equalDOF 引用了不存在的节点")
         if tie.slave in fixes and any(fixes[tie.slave].flags[dof - 1] for dof in tie.dofs):
             raise ValueError("equalDOF 与从节点的 fix 冲突")
-    expected_counts = {"base": 3, "plane": 5 * layers,
+    expected_counts = {"base": 3, "plane": (3 if len(joint_dofs) == 5 else 5) * layers,
                        "middle": layers, "support": 2 * layers}
     groups = Counter()
     for fix in fixes.values():
@@ -294,7 +300,7 @@ def plot_constraints(nodes, elements, fixes, ties, brace, output, source, dpi=18
     table.text(0, 80, "符号与节点位置", fontsize=11, color=INK)
     table.text(53, 80, "fix 标志（1=固定，0=未直接固定）", fontsize=11, color=INK)
     table.plot([0, 100], [74, 74], color="#cbd2d9", lw=.8)
-    rows = [("base", "A  柱脚", 60), ("plane", "B  楼面柱、重合梁接头", 41),
+    rows = [("base", "A  柱脚", 60), ("plane", "B  楼面柱及平面约束节点", 41),
             ("middle", "C  抗侧梁跨中 08", 22), ("support", "D  重力梁外端 51 / 54", 3)]
     for group, name, y in rows:
         members = [fix for fix in fixes.values() if ROLE_GROUP[fix.role] == group]
@@ -314,15 +320,21 @@ def plot_constraints(nodes, elements, fixes, ties, brace, output, source, dpi=18
     spring(grav, 50, 70, gy, 20154)
     for x, tag, group in [(5, 10151, "support"), (30, 10152, "plane"),
                            (50, 10150, "plane"), (70, 10153, "plane"), (95, 10154, "support")]:
-        marker(grav, x, gy, group, 9)
+        if tag in fixes:
+            marker(grav, x, gy, group, 9)
+        else:
+            grav.plot(x, gy, "o", ms=8, mfc="white", mec=TIE, mew=1.5, zorder=6)
         label(grav, x, 31, str(tag))
     grav.plot(50, gy, "*", ms=9, mfc="white", mec=TIE, mew=1.3, zorder=7)
     arrow(grav, (49, 57), (31, 57), connection="arc3,rad=.7")
     arrow(grav, (51, 57), (69, 57), connection="arc3,rad=-.7")
-    grav.text(39, 73, "UX、UZ", color=TIE, fontsize=11, ha="center")
-    grav.text(61, 73, "UX、UZ", color=TIE, fontsize=11, ha="center")
+    joint_dofs = next(tie.dofs for tie in ties if tie.master == 10150 and tie.slave == 10152)
+    joint_label = "、".join(DOFS[dof - 1] for dof in joint_dofs)
+    grav.text(39, 73, joint_label, color=TIE, fontsize=9, ha="center", rotation=15)
+    grav.text(61, 73, joint_label, color=TIE, fontsize=9, ha="center", rotation=-15)
     grav.text(50, 19, "主节点", fontsize=10, color=TIE, ha="center")
-    grav.text(0, 8, "equalDOF 10150 → 10152 / 10153：1、3；三节点 RY 由弹簧连接。",
+    grav.text(0, 8, "equalDOF 10150 → 10152 / 10153：" + "、".join(map(str, joint_dofs)) +
+              "；RY 由弹簧连接。",
               color=INK, fontsize=10.5)
     grav.text(0, 0, "外端 51 / 54 的 UZ=0；楼面左右抗侧柱仅 UX 等于 50，UZ 不互绑。",
               color=INK, fontsize=10.5)
