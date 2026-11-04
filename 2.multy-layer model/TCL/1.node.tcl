@@ -62,6 +62,7 @@ for {set story 1} {$story <= $layer} {incr story} {
     set cumZ $zTop
 }
 
+# base floor fix
 fix 10101 1 1 1 1 $baseRotationFixed 1
 fix 10104 1 1 1 1 $baseRotationFixed 1
 fix 10149 1 1 1 1 $gravityBaseRotationFixed 1
@@ -74,18 +75,23 @@ for {set i 0} {$i < $layer} {incr i} {
     set n [expr {10000 + 100 * $story}]
     set left [lindex $floorLeftNodes $i]
     set right [lindex $floorRightNodes $i]
-    # Lateral restraint at the beam midpoint, as in BuildModel.tcl.
-    fix [expr {$n + 8}] 0 1 0 0 0 0
-    logTag fix [expr {$n + 8}] $story beam-middle "0 1 0 0 0 0"
+
+    # Mass
     mass $left $m 0 $m 0 0 0
     mass $right $m 0 $m 0 0 0
     logTag mass $left $story lateral-mass "$m 0 $m 0 0 0"
     logTag mass $right $story lateral-mass "$m 0 $m 0 0 0"
+
+    # Lateral restraint at the beam midpoint.
+    fix [expr {$n + 8}] 0 1 0 0 0 0
+    logTag fix [expr {$n + 8}] $story beam-middle "0 1 0 0 0 0"
     # Apply the floor out-of-plane restraints at the roof as well.
     fix $left 0 1 0 1 0 1
     fix $right 0 1 0 1 0 1
     logTag fix $left $story lateral-floor "0 1 0 1 0 1"
     logTag fix $right $story lateral-floor "0 1 0 1 0 1"
+
+    # Roof
     if {$story == $layer} {
         tieNodes [expr {$n + 7}] [expr {$n + 47}] $story 1 2 3 4 6
         tieNodes [expr {$n + 9}] [expr {$n + 48}] $story 1 2 3 4 6
@@ -102,16 +108,13 @@ for {set i 0} {$i < $layer} {incr i} {
     logTag fix $gravity $story gravity-floor "0 1 0 1 0 1"
     logTag fix [expr {$n + 51}] $story gravity-beam-support "0 1 1 1 0 1"
     logTag fix [expr {$n + 54}] $story gravity-beam-support "0 1 1 1 0 1"
-    # 每层以重力柱 50 为共同主节点，避免 equalDOF 多级传递。
-    # 所有楼层（含屋面）的左右柱 UX 均等于同层重力柱。
+    # Use gravity-column node 50 as the common retained node at each floor to avoid chained equalDOF constraints.
+    # Tie the left and right column UX to the gravity-column UX at every floor, including the roof.
     tieNodes $gravity [lindex $floorLeftNodes $i] $story 1
     tieNodes $gravity [lindex $floorRightNodes $i] $story 1
     foreach order {52 53} {
         set joint [expr {$n + $order}]
-        # 原来 joint 的 UY/RX/RZ 等于重力柱的零位移，现直接固定。
-        # UX/UZ 仍与重力柱相等；RY 独立，由梁端转动弹簧控制。
-        fix $joint 0 1 0 1 0 1
-        logTag fix $joint $story gravity-beam-joint "0 1 0 1 0 1"
-        tieNodes $gravity $joint $story 1 3
+        # Tie all joint DOFs to the gravity column except RY, which is controlled by the beam-end rotational spring.
+        tieNodes $gravity $joint $story 1 2 3 4 6
     }
 }
