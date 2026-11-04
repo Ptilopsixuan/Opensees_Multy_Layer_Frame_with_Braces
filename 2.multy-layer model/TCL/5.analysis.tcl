@@ -11,33 +11,26 @@ if {[llength $argv] < 8 || [llength $argv] > 11} {
     exit 1
 }
 lassign $argv braceType accelFile waveDt groundScale analysisDt motionPoints outputDir buildOnly
-file mkdir $outputDir
-set solverLog [file join $outputDir solver_messages.log]
-logFile $solverLog
-set statusFile [open [file join $outputDir status.csv] w]
-csvRow $statusFile {key value}
-csvRow $statusFile {status running}
-flush $statusFile
-set numberingFile [open [file join $outputDir numbering.csv] w]
-csvRow $numberingFile {category tag owner role details}
-array set usedTags {}
+initializeAnalysisOutput
 
 set failed [catch {
-    if {$braceType ni {brb csc tsc lpsc bflp}} {error "Unknown brace type: $braceType"}
-    if {[llength $argv] >= 10 && [lindex $argv 9] ne ""} {source [lindex $argv 9]}
+    # ======================================================================
+    # ========================== Initialization ============================
+    # ======================================================================
     if {[llength $argv] >= 9 && [lindex $argv 8] >= 0} {set freeVibrationTime [lindex $argv 8]}
+    if {[llength $argv] >= 10 && [lindex $argv 9] ne ""} {source [lindex $argv 9]}
+    set targetPgaGal -1
+    if {[llength $argv] >= 11} {set targetPgaGal [lindex $argv 10]}
+
     # A negative analysisDt asks for the central parameter-file default.
     if {$analysisDt < 0} {
         set analysisDt $analysisTimeStep
-        if {$braceType eq "bflp" && $bflpFormulation eq "explicit"} {set analysisDt $bflpAnalysisTimeStep}
-        if {$braceType eq "tsc"} {set analysisDt $tscAnalysisTimeStep}
     }
-    if {$waveDt <= 0 || $analysisDt <= 0 || $groundScale < 0 || $motionPoints < 2} {error "Invalid ground-motion arguments"}
-    validateParameters
-    if {$minAnalysisDt > $analysisDt} {error "minAnalysisDt must not exceed analysisDt"}
+    # Validate model parameters and ground-motion arguments after overrides.
+    validateParameters 1
+    
     # Resolve physical acceleration units with the same g used by Path below,
     # including arbitrary Tcl expressions in parameter overrides. 1 gal = 10 mm/s^2.
-    if {$g <= 0 || $g >= Inf} {error "g must be finite and positive"}
     set motionFile [open $accelFile r]
     set motionValues [regexp -all -inline {\S+} [read $motionFile]]
     close $motionFile
@@ -45,56 +38,28 @@ set failed [catch {
     set sourcePeakG 0.0
     foreach value $motionValues {set sourcePeakG [expr {max($sourcePeakG,abs($value))}]}
     unset motionValues
-    set targetPgaGal -1
-    if {[llength $argv] >= 11} {set targetPgaGal [lindex $argv 10]}
+
     if {$targetPgaGal >= 0} {
         if {$sourcePeakG <= 0} {error "Cannot normalize a zero record to a target PGA"}
         set groundScale [expr {$targetPgaGal*10.0/($sourcePeakG*$g)}]
-        csvRow $statusFile [list target_pga_gal $targetPgaGal]
     }
-    csvRow $statusFile [list source_pga_g $sourcePeakG]
-    csvRow $statusFile [list source_pga_gal [expr {$sourcePeakG*$g/10.0}]]
-    csvRow $statusFile [list ground_motion_scale $groundScale]
-    csvRow $statusFile [list pga_g [expr {$sourcePeakG*$groundScale}]]
-    csvRow $statusFile [list pga_gal [expr {$sourcePeakG*$groundScale*$g/10.0}]]
-    csvRow $statusFile [list analysis_dt_s $analysisDt]
-    csvRow $statusFile [list gravity_acceleration_mm_s2 $g]
-    csvRow $statusFile {constraint_handler Plain}
-    csvRow $statusFile {convergence_test NormDispIncr}
-    csvRow $statusFile [list convergence_tolerance $testTolerance]
-    csvRow $statusFile [list lateral_base_rotation_fixed $baseRotationFixed]
-    csvRow $statusFile [list gravity_base_rotation_fixed $gravityBaseRotationFixed]
-    set braceInstallationStage [expr {$braceType eq "bflp" && $bflpInstallAfterGravity ? "after_gravity" : "before_gravity"}]
-    csvRow $statusFile [list brace_installation_stage $braceInstallationStage]
-    if {$braceType eq "bflp"} {
-        csvRow $statusFile [list bflp_formulation $bflpFormulation]
-        csvRow $statusFile [list bflp_penalty_factor $bflp(penaltyFactor)]
-        csvRow $statusFile [list bflp_regularization_factor $bflp(regularizationFactor)]
-        csvRow $statusFile {brace_material_source bflp_tcl}
-    }
+    writeAnalysisInfo $sourcePeakG $targetPgaGal
+
+    # ======================================================================
+    # =============================== Start ================================
+    # ======================================================================
     wipe
     model BasicBuilder -ndm 3 -ndf 6
     source [file join $scriptDir 1.node.tcl]
     source [file join $scriptDir 2.element.tcl]
     source [file join $scriptDir 4.brace.tcl]
-    if {$braceType eq "tsc"} {
-        csvRow $statusFile {tsc_formulation coupled_self_centering_flag}
-        lassign [writeTscMaterialInfo [file join $outputDir tsc_material_info.csv]] limited maximumReduction
-        csvRow $statusFile [list tsc_beta_limited_braces $limited]
-        csvRow $statusFile [list tsc_max_spacing_reduction_percent $maximumReduction]
-        csvRow $statusFile {tsc_post_fracture_response surviving_friction_branch}
-    }
 
-    set floorsFile [open [file join $outputDir floors.csv] w]
-    csvRow $floorsFile {story height_mm elevation_mm left_node right_node gravity_node}
-    set elevation 0.0
-    for {set i 0} {$i < $layer} {incr i} {
-        set height [lindex $storyHeights $i]
-        set elevation [expr {$elevation+$height}]
-        csvRow $floorsFile [list [expr {$i+1}] $height $elevation [lindex $floorLeftNodes $i] [lindex $floorRightNodes $i] [lindex $floorGravityNodes $i]]
-    }
-    close $floorsFile
+    writeFloorInfo
 
+    # ======================================================================
+    # ============================== Gravity ===============================
+    # ======================================================================
+    # 1. initial modes & periods of the unloaded model.
     constraints Plain
     numberer RCM
     system BandGeneral
@@ -104,18 +69,22 @@ set failed [catch {
     csvRow $statusFile [list eigenvalue_initial_1 [lindex $initialEigenvalues 0]]
     writePeriods [file join $outputDir periods_initial.csv] $initialEigenvalues
 
-    # 1. Gravity equilibrium, then keep gravity loads constant.
+    # 2. load gravity
     timeSeries Linear 601
     logTag timeSeries 601 0 gravity Linear
     pattern Plain 601 601 {
         for {set i 0} {$i < $layer} {incr i} {
+            # Gravity Load for Lateral Frame
             load [lindex $floorLeftNodes $i] 0 0 [expr {-$gravitySideLoad}] 0 0 0
             load [lindex $floorRightNodes $i] 0 0 [expr {-$gravitySideLoad}] 0 0 0
+            # Gravity Load for Gravity Frame
             load [lindex $floorGravityNodes $i] 0 0 [expr {-$gravityColumnLoad}] 0 0 0
+
+            # Quarter points of the full column-axis span, including rigid ends.
             set midpoint [expr {$Width/2.0}]
             set halfSpan [expr {$midpoint-[lindex $rigidBeam $i]}]
-            set positions [lindex $gravityBeamPointPositions $i]
-            set pointLoad [expr {$gravityBeamTotalLoad/double([llength $positions])}]
+            set positions [list [expr {$Width/4.0}] $midpoint [expr {3.0*$Width/4.0}]]
+            set pointLoad [expr {$gravityBeamTotalLoad/3.0}]
             foreach x $positions {
                 if {abs($x-$midpoint) < 1.0e-9} {
                     set middleNode [expr {10108+100*$i}]
@@ -137,9 +106,8 @@ set failed [catch {
         }
     }
     logTag pattern 601 0 gravity "Plain series=601; side=$gravitySideLoad beamTotal=$gravityBeamTotalLoad (3 points) gravityColumn=$gravityColumnLoad per floor"
-    constraints Plain
-    numberer RCM
-    system BandGeneral
+    
+    # 3. gravity analysis
     test NormDispIncr $gravityTestTolerance $gravityMaxIterations 0
     algorithm Newton
     integrator LoadControl [expr {1.0/$gravitySteps}]
@@ -147,13 +115,17 @@ set failed [catch {
     if {[analyze $gravitySteps] != 0} {error "Gravity analysis did not converge"}
     loadConst -time 0.0
 
+    # 4. set brace
     if {$deferBraceInstallation} {
-        # 1b. Install fresh BFLP cores into the gravity-deformed frame. Do not
-        # wipe/reset the domain: frame stress, shortening and P-Delta remain.
+        # Install fresh brace cores into the gravity-deformed frame. 
+        # Do not wipe/reset the domain: frame stress, shortening and P-Delta remain.
         lassign [installDeferredBraces] maxInstallationForce maxInstallationDeformation
         csvRow $statusFile [list installation_max_brace_force_N $maxInstallationForce]
         csvRow $statusFile [list installation_max_brace_deformation_mm $maxInstallationDeformation]
     }
+    writeBraceMaterialInfo
+
+    # 5. check gravity
     reactions
     set supports {10101 10104 10149}
     for {set i 0} {$i < $layer} {incr i} {
@@ -166,19 +138,19 @@ set failed [catch {
     csvRow $statusFile [list gravity_reaction_N $verticalReaction]
     if {abs($verticalReaction-$gravityTotal) > 0.001*$gravityTotal} {error "Gravity vertical reactions do not balance applied loads"}
 
-    # 2. Modes of the gravity-loaded model.
+    # 6. modes & periods of the loaded and braced model.
     wipeAnalysis
     constraints Plain
     numberer RCM
     system BandGeneral
     set eigenvalues [eigen -genBandArpack $modes]
     csvRow $statusFile [list eigenvalue_gravity_1 [lindex $eigenvalues 0]]
-    if {$braceType eq "bflp"} {
-        writeBraceState [file join $outputDir gravity_brace_state.csv] $braceTags
-    }
     writePeriods [file join $outputDir periods.csv] $eigenvalues
     puts "$braceType: [llength [getNodeTags]] nodes, [llength [getEleTags]] elements; gravity equilibrated."
 
+    # ======================================================================
+    # ============================== Seismic ===============================
+    # ======================================================================
     if {$buildOnly} {
         csvRow $statusFile {status built}
     } else {
@@ -189,11 +161,7 @@ set failed [catch {
         logTag pattern 602 0 earthquake "UniformExcitation direction=1 series=602"
         # RunAnalysis.tcl uses the gravity-loaded modes for 3% modal damping.
         modalDamping $dampingRatio
-        csvRow $statusFile {damping_model modal}
-        csvRow $statusFile [list modal_damping_ratio $dampingRatio]
-        csvRow $statusFile [list modal_damping_modes $modes]
-        csvRow $statusFile [list free_vibration_time_s $freeVibrationTime]
-        csvRow $statusFile {residual_method free_vibration_extrema_midpoint}
+        writeDampingInfo $modes
 
         set recorderTag [recorder Node -file [file join $outputDir floor_disp.out] -precision 12 -time -node {*}$floorLeftNodes -dof 1 disp]
         logTag recorder $recorderTag 0 floor-displacement "nodes=$floorLeftNodes dof=1; mm; includes gravity state"
@@ -203,16 +171,11 @@ set failed [catch {
         logTag recorder $recorderTag 0 absolute-acceleration "nodes=$floorLeftNodes dof=1 series=602; mm/s2"
         set recorderTag [recorder Element -file [file join $outputDir brace_force.out] -precision 12 -time -ele {*}$braceTags axialForce]
         logTag recorder $recorderTag 0 brace-force "elements=$braceTags; N; tension positive"
-        if {$braceType eq "bflp" && $bflpFormulation eq "explicit"} {
-            set braceDeformationChannel [open [file join $outputDir brace_deformation.out] w]
-        } else {
-            set recorderTag [recorder Element -file [file join $outputDir brace_deformation.out] -precision 12 -time -ele {*}$braceTags deformations]
-            logTag recorder $recorderTag 0 brace-deformation "elements=$braceTags; axial extension in mm"
-        }
+        set recorderTag [recorder Element -file [file join $outputDir brace_deformation.out] -precision 12 -time -ele {*}$braceTags deformations]
+        logTag recorder $recorderTag 0 brace-deformation "elements=$braceTags; axial extension in mm"
         set recorderTag [recorder Node -file [file join $outputDir base_reaction.out] -precision 12 -time -node 10101 10104 10149 -dof 1 reaction]
         logTag recorder $recorderTag 0 base-reaction "nodes=10101 10104 10149; dof=1; N"
         record
-        recordBraceDeformations
         system UmfPack
         integrator Newmark 0.5 0.25
         test NormDispIncr $testTolerance $maxIterations 0
@@ -229,7 +192,6 @@ set failed [catch {
         while {[getTime] < $targetTime-1.0e-9} {
             set dt [expr {min($transientControl(nextDt),$targetTime-[getTime])}]
             if {[transientStep $dt] != 0} {error "Transient analysis failed at t=[getTime] s (requested dt=$dt s); see adaptive_steps.csv"}
-            recordBraceDeformations
             set previous 0.0
             for {set i 0} {$i < $layer} {incr i} {
                 set current [nodeDisp [lindex $floorLeftNodes $i] 1]
@@ -248,7 +210,7 @@ set failed [catch {
     }
 } message options]
 finishTransientStepping $statusFile
-if {[info exists braceDeformationChannel]} {close $braceDeformationChannel; unset braceDeformationChannel}
+
 if {$failed} {
     csvRow $statusFile {status failed}
     csvRow $statusFile [list message $message]

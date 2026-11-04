@@ -98,15 +98,9 @@ set flangeFibersThickness 2
 set m 130.0
 # Load
 set gravitySideLoad 266000.0
-# Three equal point loads; X coordinates measured from the left column axis.
-# loads act inside the corresponding half-beam (20xx08 or 20xx09).
-set gravityBeamTotalLoad 90000.0
-set gravityBeamPointPositions {
-    {2285 4570 6855} {2285 4570 6855} {2260 4570 6880}
-    {2285 4570 6855} {2285 4570 6855} {2260 4570 6880}
-    {2285 4570 6855} {2285 4570 6855} {2200.5 4570 6939.5}
-}
 set gravityColumnLoad 2789000.0
+# Three equal point loads at Width/4, Width/2 and 3*Width/4, computed in 5.analysis.tcl.
+set gravityBeamTotalLoad 90000.0
 # Pinching4 envelope: {M1 theta1 M2 theta2 M3 theta3 M4 theta4}.
 set roofSpringEnvelope {3800000 0.0042 7500000 0.05 7500000 0.097 750000 0.1067}
 set gravitySpringEnvelope {5500000 0.0042 11000000 0.05 11000000 0.1 1100000 0.11}
