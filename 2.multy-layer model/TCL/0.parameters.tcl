@@ -116,9 +116,12 @@ set braceInstallAfterGravity 1
 # ================================ Brace ===============================
 # ======================================================================
 # Yield force of EACH truss, not the sum of two BFLP trusses (N).
-# Use the supplied Fy directly, converting kN to N without further factors.
-# Fy (kN), stories 1-9: 650 540 522 497 462 418 361 289 192.
-set braceYieldForces {650000 540000 522000 497000 462000 418000 361000 289000 192000}
+# BRB/CSC/TSC/LPSC use one diagonal per story; BFLP keeps its X pair, each at full Fy.
+# Original per-brace inverted-V Fy (kN): 650 540 522 497 462 418 361 289 192.
+# Conversion: Fy_single = Fy_V * hypot(Width,h) / hypot(Width/2,h), rounded to 1 N.
+# Use the converted values directly; no division by two in this layout.
+# Fy (kN), stories 1-9: 970.205 889.517 859.867 818.685 761.031 688.552 594.659 476.056 316.273.
+set braceYieldForces {970205 889517 859867 818685 761031 688552 594659 476056 316273}
 # Brace constitutive inputs follow 1.brace hysteresis/TCL/2.*.tcl.
 array set brb {fy 288.0 E 208000.0 b 0.005 R0 20 CR1 0.925 CR2 0.15 a1 0.05 a2 1 a3 0.03 a4 1 coreRatio 0.70 fatigueE0 0.191 fatigueM -0.458}
 array set csc {fy 288.0 E 208000.0 k1Factor 3.0 fuPT 1945.0 EPT 99000.0 driftAtFuse 0.02 lambdaF 0.03 lambdaD 1.15 PTRatio 0.75}
