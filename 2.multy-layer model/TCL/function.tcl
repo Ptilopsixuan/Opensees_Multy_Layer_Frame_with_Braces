@@ -144,8 +144,9 @@ proc writeDampingInfo {modes} {
 # ============================== Section ===============================
 # ======================================================================
 # Its flange-centroid approximation for strong-axis Iy. J=Iy+Iz; torsion is restrained.
+# H-section shape lists use {depth flangeWidth webThickness flangeThickness}.
 proc hShapeProps {shape} {
-    lassign $shape d b tf tw
+    lassign $shape d b tw tf
     if {$d <= 2*$tf || $b <= $tw || min($tf,$tw) <= 0} {error "Invalid H section: $shape"}
     set hw [expr {$d - 2.0*$tf}]
     set A [expr {2*$b*$tf + $hw*$tw}]
@@ -189,7 +190,7 @@ proc addFiberMember {tag story role ni nj shape fy transform} {
     global webFibersDepth webFibersThickness flangeFibersWidth flangeFibersThickness
     set sectionTag [expr {$tag*100}]
     set steelTag [expr {$sectionTag+1}]
-    lassign $shape d b tf tw
+    lassign $shape d b tw tf
     lassign [hShapeProps $shape] A J Iy Iz
     addMaterial $tag Steel02 $steelTag $fy $frameE $steelHardening 15 0.925 0.15
     section Fiber $sectionTag -GJ [expr {$frameG*$J}] {
