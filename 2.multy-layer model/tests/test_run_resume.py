@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 MODEL_DIR = Path(__file__).resolve().parents[1]
 ROOT = MODEL_DIR.parent
@@ -75,10 +75,10 @@ class RunResumeTest(unittest.TestCase):
         self.assertFalse(self.run_model("--rerun")["cases"][0]["reused"])
 
     def test_plot_failure_keeps_successful_cases_and_numeric_report(self):
-        from runner import plotting
+        from runner import workflow
 
         plan = parse_arguments(RunDefaults(), self.options)
-        with patch.object(plotting, "plot_case_results", side_effect=RuntimeError("plot failure")), \
+        with patch.object(workflow, "render_in_subprocess", return_value=["plot failure"]), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             code = execute(plan)
         self.assertEqual(code, 1)
@@ -89,6 +89,68 @@ class RunResumeTest(unittest.TestCase):
         with (self.output / "peak_response_summary.csv").open(encoding="utf-8-sig", newline="") as stream:
             self.assertEqual(len(list(csv.DictReader(stream))), 1)
         self.assertIn("plot failure", (self.output / "run.log").read_text(encoding="utf-8"))
+
+    def test_plots_only_uses_saved_inputs_and_preserves_solver_results(self):
+        parameters = self.root / "parameters.tcl"
+        parameters.write_text("set g 9816\n", encoding="utf-8")
+        self.run_model("--parameters", str(parameters))
+        preserved = ["process.json", "input.json", "floor_disp.out", "brace_force.out",
+                     "parameters_used.tcl", "parameter_overrides.tcl", "source_snapshot/0.parameters.tcl"]
+        before = {name: ((self.case / name).read_bytes(), (self.case / name).stat().st_mtime_ns)
+                  for name in preserved}
+        parameters.write_text("set g 10000\n", encoding="utf-8")
+        result = subprocess.run([sys.executable, str(PY_DIR / "run.py"), *self.options,
+                                 "--plots-only", "--parameters", str(parameters)],
+                                cwd=self.root, text=True, capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        state = json.loads((self.output / "run_state.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["phase"], "completed")
+        self.assertTrue(state["cases"][0]["reused"])
+        for name, (data, modified) in before.items():
+            self.assertEqual((self.case / name).read_bytes(), data, name)
+            self.assertEqual((self.case / name).stat().st_mtime_ns, modified, name)
+        self.assertEqual(json.loads((self.output / "plot_result.json").read_text())["errors"], [])
+        self.assertTrue((self.case / "max_drift.png").is_file())
+        self.assertTrue((self.output / "frame_geometry_single_diagonal.png").is_file())
+        self.assertNotIn("Running motion.txt", result.stdout)
+
+    def test_plots_only_missing_result_never_creates_solver_inputs(self):
+        result = subprocess.run([sys.executable, str(PY_DIR / "run.py"), *self.options, "--plots-only"],
+                                cwd=self.root, text=True, capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertFalse(self.case.exists())
+        self.assertNotIn("Running motion.txt", result.stdout)
+        state = json.loads((self.output / "run_state.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["phase"], "failed")
+        self.assertEqual(state["failed"], 1)
+
+    def test_native_plot_crash_preserves_completed_results_and_numeric_report(self):
+        self.run_model()
+        process_before = (self.case / "process.json").read_bytes()
+        plan = parse_arguments(RunDefaults(), [*self.options, "--plots-only"])
+        child = Mock()
+        child.stdout = iter(["Windows fatal exception: access violation\n"])
+        child.wait.return_value = 0xC0000005
+        with patch("runner.render.subprocess.Popen") as launch, \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            launch.return_value.__enter__.return_value = child
+            code = execute(plan)
+        self.assertEqual(code, 1)
+        state = json.loads((self.output / "run_state.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["cases"][0]["status"], "completed")
+        self.assertIn("0xc0000005", state["error"])
+        self.assertIn("--plots-only", state["error"])
+        self.assertEqual((self.case / "process.json").read_bytes(), process_before)
+        with (self.output / "peak_response_summary.csv").open(encoding="utf-8-sig", newline="") as stream:
+            self.assertEqual(len(list(csv.DictReader(stream))), 1)
+
+    def test_numeric_run_does_not_import_pyplot(self):
+        script = (f"import sys; sys.path.insert(0, {str(PY_DIR)!r}); import run; "
+                  "code = run.main(sys.argv[1:]); "
+                  "assert 'matplotlib.pyplot' not in sys.modules; raise SystemExit(code)")
+        result = subprocess.run([sys.executable, "-c", script, *self.options, "--no-plots"],
+                                cwd=self.root, text=True, capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

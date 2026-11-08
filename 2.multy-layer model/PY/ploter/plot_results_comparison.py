@@ -15,9 +15,6 @@ import sys
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 
 from results import (END_TIME_TOLERANCE_S, RESIDUAL_METHOD, brace_lateral_history, drift_history, residual_drift,
@@ -142,6 +139,8 @@ def collect_cases(input_root: Path, braces: list[str], names: list[str] | None, 
 
 
 def save_figure(fig, ax, path: Path, title: str, subtitle: str) -> None:
+    import matplotlib.pyplot as plt
+
     ax.set_title(title)
     ax.grid(alpha=0.25)
     ax.legend()
@@ -151,6 +150,10 @@ def save_figure(fig, ax, path: Path, title: str, subtitle: str) -> None:
 
 
 def plot_comparison(cases: list[Case], output: Path, story: int = 1, prefix: str = "") -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
     if not cases:
         raise ValueError("No cases supplied for comparison")
     condition = comparison_condition(cases[0])

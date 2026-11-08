@@ -17,7 +17,7 @@ def plot_case_results(args: argparse.Namespace, case_dir: Path) -> None:
     plot_max_drift(case_dir)
     plot_res_drift(case_dir)
     plot_roof_displacement(case_dir)
-    plot_brace_hysteresis(case_dir, args.story, args.x_axis)
+    plot_brace_hysteresis(case_dir, x_axis=args.x_axis, reference_story=args.story)
 
 
 def plot_run_results(args: argparse.Namespace, waves: list[Path], cases: dict) -> None:

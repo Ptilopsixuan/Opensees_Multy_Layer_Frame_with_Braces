@@ -16,7 +16,7 @@ DEFAULTS = RunDefaults(
     jobs=3,                       # 同时运行的 OpenSees 进程数
     process_retries=2,            # exe 访问冲突后，最多从零重试两次
     resume=True,                  # 输入一致且完整的结果直接复用；False 全部重算
-    story=1,                      # 滞回图展示的楼层
+    story=1,                      # 对比与兼容图片的关注层；逐层滞回图默认绘制所有楼层
 )
 
 

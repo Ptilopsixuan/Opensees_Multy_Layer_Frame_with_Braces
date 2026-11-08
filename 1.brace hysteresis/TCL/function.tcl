@@ -1,5 +1,5 @@
 # ==================================================
-# ================== 1.frame.tcl ===================
+# ==================== Section =====================
 # ==================================================
 proc hShapeProps {depth width tf tw} {
     set area [expr {2.0 * $width * $tf + $tw * ($depth - 2.0 * $tf)}]
@@ -15,6 +15,9 @@ proc tubeProps {width thickness} {
     set inertia [expr {pow($width, 4) / 12.0 - pow($innerWidth, 4) / 12.0}]
     return [list $area $inertia]
 }
+# ==================================================
+# ==================== Element =====================
+# ==================================================
 proc addElasticBeamColumn {tag nodeI nodeJ area elasticModulus inertia transfTag stiffnessFactor} {
     element elasticBeamColumn $tag $nodeI $nodeJ $area [expr {$elasticModulus * $stiffnessFactor}] $inertia $transfTag
 }

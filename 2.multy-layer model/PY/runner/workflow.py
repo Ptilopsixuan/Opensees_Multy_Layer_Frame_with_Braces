@@ -4,8 +4,10 @@ from __future__ import annotations
 import sys
 import traceback
 
-from .case import can_reuse, finish_case, make_case, save_case_metadata, write_case_inputs
+from .case import (can_reuse, finish_case, make_case, save_case_metadata,
+                   validate_plot_source, write_case_inputs)
 from .config import RunPlan
+from .render import render_in_subprocess
 from .solver import run_solvers
 from .state import RunState, run_logging
 
@@ -18,7 +20,14 @@ def _prepare_cases(plan: RunPlan, state: RunState) -> tuple[list, dict]:
                 directory = group.output.resolve() / brace / wave.stem
                 try:
                     case = make_case(group, brace, wave)
-                    if plan.args.resume and can_reuse(case):
+                    if plan.args.plots_only:
+                        validate_plot_source(case)
+                        from results import summarize
+                        summarize(directory)
+                        completed[i, brace, wave.stem] = directory
+                        state.update(case, "completed", reused=True)
+                        print(f"{case.label} Plotting saved result: {directory}", flush=True)
+                    elif plan.args.resume and can_reuse(case):
                         if not group.build_only:
                             from results import summarize
                             summarize(directory)
@@ -81,28 +90,30 @@ def _execute(plan: RunPlan, state: RunState) -> int:
     print("Python prepares inputs and postprocesses serially; only OpenSees processes run concurrently.", flush=True)
     pending, completed = _prepare_cases(plan, state)
     print(f"Reused: {len(completed)}; to calculate: {len(pending)}", flush=True)
-    state.set_phase("solving")
 
     def on_solver_change(case, status, message):
         if status == "solved":
             save_case_metadata(case)
         state.update(case, status, message)
 
-    results = run_solvers(pending, plan.args.jobs, on_solver_change)
-    state.set_phase("postprocessing")
-    _finish_cases(plan, state, results, completed)
+    if not plan.args.plots_only:
+        state.set_phase("solving")
+        results = run_solvers(pending, plan.args.jobs, on_solver_change)
+        state.set_phase("postprocessing")
+        _finish_cases(plan, state, results, completed)
     errors = []
-    if not plan.args.no_plots:
-        state.set_phase("plotting")
-        errors.extend(_plot_results(plan, completed))
     if not plan.args.build_only:
         state.set_phase("reporting")
         try:
             from run_report import write_report
-            write_report(plan.output, state.outcomes, story=plan.args.story, make_plots=not plan.args.no_plots)
+            # Save the numeric report before importing graphics in a child.
+            write_report(plan.output, state.outcomes, story=plan.args.story, make_plots=False)
         except Exception as exc:
             errors.append(f"Report: {exc}")
             traceback.print_exc()
+    if not plan.args.no_plots and completed:
+        state.set_phase("plotting")
+        errors.extend(render_in_subprocess(plan, completed, state.outcomes))
     failures = [row for row in state.outcomes if row["status"] == "failed"]
     if failures or errors:
         message = f"{len(failures)} case(s) failed; {len(errors)} plotting/report error(s). " + "; ".join(errors)

@@ -41,7 +41,8 @@ def parse_arguments(defaults: RunDefaults, argv: list[str] | None = None) -> Run
     scaling.add_argument("--pga", type=float, help="Target PGA in g")
     scaling.add_argument("--gal", type=float, nargs="+", help="Target PGAs in gal; default: settings in run.py")
     parser.add_argument("--analysis-dt", type=float, help="Base step; default: current Tcl parameters")
-    parser.add_argument("--story", type=int, default=defaults.story, help="Hysteresis plot story")
+    parser.add_argument("--story", type=int, default=defaults.story,
+                        help="Comparison/legacy plot story; individual hysteresis plots cover all stories")
     parser.add_argument("--x-axis", choices=("story_drift", "brace_strain"), default="story_drift")
     parser.add_argument("--duration", type=float, help="Truncate earthquake for debugging")
     parser.add_argument("--free-time", type=float, help="Override free vibration time")
@@ -53,10 +54,14 @@ def parse_arguments(defaults: RunDefaults, argv: list[str] | None = None) -> Run
     reuse = parser.add_mutually_exclusive_group()
     reuse.add_argument("--resume", dest="resume", action="store_true", help="Reuse verified matching completed cases")
     reuse.add_argument("--rerun", dest="resume", action="store_false", help="Recalculate every selected case")
+    reuse.add_argument("--plots-only", action="store_true",
+                       help="Regenerate plots/reports from completed saved results; never run OpenSees")
     parser.set_defaults(resume=defaults.resume)
     parser.add_argument("--output", type=Path, help="Result root; multiple PGAs use subfolders")
     parser.add_argument("--opensees", type=Path, default=ROOT / "OpenSeesChuckv2.exe")
     args = parser.parse_args(argv)
+    if args.plots_only and (args.no_plots or args.build_only):
+        parser.error("--plots-only cannot be combined with --no-plots or --build-only")
     if args.story < 1 or args.jobs < 1 or args.process_retries < 0:
         parser.error("--story and --jobs must be positive; --process-retries must be non-negative")
     args.braces = list(dict.fromkeys(args.braces))

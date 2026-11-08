@@ -87,6 +87,29 @@ def residual_drift(time: np.ndarray, drift: np.ndarray, record_end: float) -> np
     return (np.max(free_drift, axis=0) + np.min(free_drift, axis=0)) / 2
 
 
+def brace_direction_cosines(case_dir: Path, info: list[dict[str, str]]) -> np.ndarray:
+    """Read the installed brace axes, with coordinate fallback for old results."""
+    nodes = {row["tag"]: row for row in table(case_dir, "numbering.csv") if row["category"] == "node"}
+
+    def x_of(tag: str) -> float:
+        coordinates = dict(item.split("=", 1) for item in nodes[tag]["details"].split())
+        return float(coordinates["x"])
+
+    cosines = []
+    for row in info:
+        length = float(row["length_mm"])
+        if not np.isfinite(length) or length <= 0:
+            raise ValueError(f"Brace {row['element']} has an invalid initial length")
+        # Staged trusses use the gravity-deformed installation direction.
+        # Older result files retain the original coordinate-based projection.
+        cosine = (float(row["cos_x"]) if row.get("cos_x")
+                  else (x_of(row["node_j"]) - x_of(row["node_i"])) / length)
+        if not np.isfinite(cosine) or abs(cosine) > 1 + 1e-8:
+            raise ValueError(f"Brace {row['element']} has invalid node coordinates")
+        cosines.append(cosine)
+    return np.asarray(cosines)
+
+
 def brace_lateral_history(case_dir: Path, story: int = 1) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return story displacement (mm) and the sum of brace horizontal forces (N)."""
     time, drift, heights = drift_history(case_dir)
@@ -101,25 +124,10 @@ def brace_lateral_history(case_dir: Path, story: int = 1) -> tuple[np.ndarray, n
         raise ValueError("Brace force columns do not match brace_info.csv")
     if len(time) != len(force) or not np.allclose(time, force[:, 0], atol=1e-8, rtol=0):
         raise ValueError("Floor and brace histories do not align")
-    nodes = {row["tag"]: row for row in table(case_dir, "numbering.csv") if row["category"] == "node"}
-
-    def x_of(tag: str) -> float:
-        coordinates = dict(item.split("=", 1) for item in nodes[tag]["details"].split())
-        return float(coordinates["x"])
-
+    cosines = brace_direction_cosines(case_dir, info)
     lateral_force = np.zeros(len(time))
     for i in indices:
-        row = info[i]
-        length = float(row["length_mm"])
-        if not np.isfinite(length) or length <= 0:
-            raise ValueError(f"Brace {row['element']} has an invalid initial length")
-        # Staged trusses use the gravity-deformed installation direction.
-        # Older result files retain the original coordinate-based projection.
-        cosine = (float(row["cos_x"]) if row.get("cos_x")
-                  else (x_of(row["node_j"]) - x_of(row["node_i"])) / length)
-        if not np.isfinite(cosine) or abs(cosine) > 1 + 1e-8:
-            raise ValueError(f"Brace {row['element']} has invalid node coordinates")
-        lateral_force += force[:, i + 1] * cosine
+        lateral_force += force[:, i + 1] * cosines[i]
     return time, drift[:, story - 1] * heights[story - 1], lateral_force
 
 

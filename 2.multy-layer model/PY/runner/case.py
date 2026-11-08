@@ -144,6 +144,20 @@ def can_reuse(case: PreparedCase) -> bool:
         return False
 
 
+def validate_plot_source(case: PreparedCase) -> None:
+    """Use saved simulation inputs for replotting, even if current Tcl changed."""
+    from ploter.plot_results_comparison import load_case
+
+    directory = case.directory
+    process = json.loads((directory / "process.json").read_text(encoding="utf-8"))
+    if process["return_code"] != 0:
+        raise ValueError("--plots-only requires a normally completed solver process")
+    load_case(directory, case.brace, case.args.story)
+    inputs = json.loads((directory / "input.json").read_text(encoding="utf-8"))
+    if case.args.gal is not None and not np.isclose(inputs["pga_gal"], case.args.gal, rtol=1e-10, atol=1e-10):
+        raise ValueError("--plots-only: saved PGA differs from the selected result group")
+
+
 def save_case_metadata(case: PreparedCase) -> dict[str, str]:
     """子进程退出后立即保存实际输入，便于 Python 意外中断后的复用。"""
     case_dir, manifest = case.directory, case.manifest

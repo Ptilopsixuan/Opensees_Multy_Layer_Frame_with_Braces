@@ -142,7 +142,7 @@ python '3.real 3D frame/PY/run.py' --jobs 5
 
 多层目录采用 BFLP 串并联材料与耦合自复位 TSC；九层参数适配、首层 TSC 旗形参数上限处理，以及五类支撑同工况运行命令见 [多层模型说明](2.multy-layer%20model/README.md)。
 
-单层滞回目录的显式网络从 `1.brace hysteresis/PY/run.py` 入口运行；二维网络独立定义于 `TCL/2.bflp-network.tcl`。本目录保留其原有碟簧行程及 `10000` 刚度系数，运行方式、单根／组合响应及验证见 [单层滞回说明](1.brace%20hysteresis/README.md)。
+单层滞回目录从 `1.brace hysteresis/PY/run.py` 入口运行五种支撑，BFLP 固定使用 Series／Parallel 材料组合，每根物理支撑对应一个 Truss。显式网络及两种方法的对比程序已移到 [归档目录](1.brace%20hysteresis/archive/bflp_explicit/README.md)，可独立运行。单层模型保留其原有碟簧行程及 `10000` 刚度系数，运行方式与单根／组合响应见 [单层滞回说明](1.brace%20hysteresis/README.md)。
 
 多层 BFLP 固定使用 ElasticPPGap、Ratchet、ReinforcingSteel 和碟簧的 Series/Parallel 材料装配，每根物理支撑对应单个 truss；状态记录中的 `bflp_formulation` 为 `series`。罚刚度系数与弹性正则化分母分别由 `bflp(penaltyFactor)`、`bflp(regularizationFactor)` 控制，当前均为 `10000`。
 

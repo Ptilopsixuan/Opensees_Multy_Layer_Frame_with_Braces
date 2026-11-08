@@ -82,7 +82,7 @@ def write_report(output: Path, outcomes: list[dict], story: int = 1, make_plots:
                      f"{row['peak_roof_displacement_mm']:.3f} | {row['material_warning_count']} |")
     lines += ["", "[完整数值汇总](peak_response_summary.csv) · [完成状态](run_status.csv) · "
               "[工况清单](run_manifest.json)", "",
-              f"每档包含最大层间位移角、残余层间位移角、屋顶位移时程、第 {story} 层支撑合成水平滞回对比，以及各支撑单独的响应图。", ""]
+              f"每档包含最大层间位移角、残余层间位移角、屋顶位移时程、第 {story} 层支撑合成水平滞回对比，以及各算例所有楼层的支撑滞回单图和总览图。", ""]
     directories = sorted({(Path(row['source_directory']).parents[1], row['wave']) for row in rows})
     for directory, wave in directories:
         if not make_plots:
@@ -95,6 +95,20 @@ def write_report(output: Path, outcomes: list[dict], story: int = 1, make_plots:
                      f"[残余位移角]({prefix}residual_drift_comparison.png) · "
                      f"[屋顶位移]({prefix}roof_displacement_comparison.png) · "
                      f"[第 {story} 层滞回]({prefix}brace_hysteresis_comparison.png)")
+    if make_plots:
+        lines += ["", "## 各算例全部楼层支撑滞回", "",
+                  "总览图按楼层排列；逐层单图保存在各算例的 `hysteresis/` 目录。", "",
+                  "| PGA (gal) | 支撑 | 各层轴力滞回 | 双撑合成水平响应 |", "| ---: | --- | --- | --- |"]
+        for row in rows:
+            path = Path(row["source_directory"])
+            relative = path.relative_to(output).as_posix()
+            if not (path / "brace_hysteresis_all_stories.png").is_file():
+                continue
+            combined = (f"[各层合成总览]({relative}/bflp_combined_hysteresis_all_stories.png)"
+                        if (path / "bflp_combined_hysteresis_all_stories.png").is_file() else "—")
+            lines.append(f"| {row['pga_gal']:g} | {row['brace'].upper()} | "
+                         f"[各层轴力总览]({relative}/brace_hysteresis_all_stories.png) · "
+                         f"[逐层单图]({relative}/hysteresis/) | {combined} |")
     if len(profiles) == 1 and make_plots:
         lines += ["", "![各强度最大层间位移角](max_drift_all_levels.png)", "",
                   "![各强度残余层间位移角](residual_drift_all_levels.png)"]

@@ -16,9 +16,17 @@ python "2.multy-layer model/PY/run.py"
 
 默认波固定为 `waves/RSN1118_KOBE_TDO000.AT2`，向 `waves/` 添加其他波不会改变这 15 个默认算例；需要其他波时使用 `--waves` 指定。每档均使用完整的 139.99 s 地震记录，随后自由振动 30 s。`run.py` 顶部的 `DEFAULTS` 集中设置支撑、波、强度、并发数、重试次数、结果复用及绘图楼层；命令行参数可覆盖这些设置。`TCL/0.parameters.tcl` 中的 `analysisTimeStep` 指定五类统一基础步长，默认 `0.002 s`；不收敛时由 Tcl 自适应缩步。
 
-默认同时运行 4 个独立求解进程，优先启动耗时较长的 BFLP；每 30 s 输出各进程的响应时刻。Python 在主线程准备输入、轮询子进程及后处理；并发只发生在独立的 OpenSees 进程中。全部求解结束后串行统计和绘图。可用 `--jobs 1` 改为逐个计算。各算例的实际 PGA、完成状态、进程退出码和耗时都会保存。
+默认并发数由 `PY/run.py` 顶部的 `DEFAULTS.jobs` 设置，优先启动耗时较长的 BFLP；每 30 s 输出各进程的响应时刻。Python 在主线程准备输入、轮询子进程及后处理；只有独立的 OpenSees 进程并发计算。全部求解结束后先保存数值报告，再启动一个独立 Python 进程，使用 Matplotlib Agg 后端串行绘图并完成图文报告。可用 `--jobs 1` 改为逐个计算。各算例的实际 PGA、完成状态、进程退出码和耗时都会保存。
 
 完整控制台输出追加到 `output/run.log`；`run_status.csv` 在运行期间实时更新，`run_state.json` 记录当前处于求解、后处理、绘图还是报告阶段，以及错误信息。`python_fault.log` 用于在 Python 原生崩溃时尽可能保留调用栈；这不能保证修复解释器或原生库问题。某张图失败时继续处理其他结果，并保留数值汇总，最终返回失败状态。
+
+如果时程已算完、只在绘图阶段失败，可运行以下命令恢复全部图片和报告，不重新计算：
+
+```powershell
+python "2.multy-layer model/PY/run.py" --plots-only
+```
+
+该模式校验选中目录中保存的正常退出记录和完整响应，使用历史输入及源码快照，不要求与当前 Tcl 参数一致；缺失或不完整的结果会报错，不会补算。`--gal`、`--braces`、`--waves`、`--output` 可选择需要补画的结果。绘图子进程的错误列表保存在 `plot_result.json`，原生崩溃调用栈保存在 `plot_fault.log`；`plot_request.json` 保存本次绘图请求。
 
 需要全部重新计算时，将 `run.py` 中 `resume` 改为 `False`，或运行时传入 `--rerun`。即使算例 `status.csv` 写有 `completed`，缺少正常退出的 `process.json`、输入有变化或响应数据不完整，也会重新计算。
 
@@ -72,7 +80,7 @@ BFLP 求解策略直接保存在 `function.tcl`，点击 Run 与命令行均会�
 | 2 | 889.517 | HN400×200 | HW458×417 | HN350×175 | HW428×407 |
 | 1 | 970.205 | HN400×200 | HW458×417 | HN350×175 | HW428×407 |
 
-截面型号展开为下列尺寸，单位 mm。厚度按[金瑞城钢铁规格表](https://www.tsjzsy.com/product/176.html)和 [JFE 型钢目录](https://www.jfe-steel.co.jp/en/products/shapes/catalog/d1e-101.pdf)核对。表中为通常的 `H×B×tw×tf` 顺序；Tcl 使用 `{H B tf tw}`，即翼缘厚度在腹板厚度之前。
+截面型号展开为下列尺寸，单位 mm。厚度按[金瑞城钢铁规格表](https://www.tsjzsy.com/product/176.html)和 [JFE 型钢目录](https://www.jfe-steel.co.jp/en/products/shapes/catalog/d1e-101.pdf)核对。表中及 Tcl 均采用通常的 `H×B×tw×tf`／`{H B tw tf}` 顺序。
 
 | 型号 | H×B×tw×tf（mm） |
 | --- | --- |
@@ -101,7 +109,7 @@ BFLP 求解策略直接保存在 `function.tcl`，点击 Run 与命令行均会�
 | `ploter/plot_max_drift.py` | 各层最大绝对层间位移角 |
 | `ploter/plot_res_drift.py` | 各层残余层间位移角绝对值 |
 | `ploter/plot_roof_displacement.py` | 屋顶水平位移时程 |
-| `ploter/plot_brace_hysteresis.py` | 指定层各支撑轴力滞回及 BFLP 合成水平响应 |
+| `ploter/plot_brace_hysteresis.py` | 全部楼层支撑轴力滞回、逐层单图与总览，以及 BFLP 合成水平响应 |
 | `ploter/plot_results_comparison.py` | 五类支撑的最大／残余位移角、屋顶位移、合成水平滞回对比；核对共同地震动、参数与分析设置 |
 | `plot_wave_time_history.py` | 地震波加速度时程；由主入口调用时使用本次实际截取和调幅后的输入 |
 | `ploter/plot_frame_geometry.py` | 从本次 `numbering.csv` 绘制完整框架节点、单元连接及编号 |
@@ -155,6 +163,10 @@ output/
 
 每个“支撑／地震波”算例文件夹保存响应 `.out`、`floors.csv` 层高、`brace_info.csv` 支撑信息、`numbering.csv` 节点／单元／约束、`periods.csv` 重力后一阶及高阶周期，以及最大位移角、残余位移角、屋顶位移和滞回图。另有 `input.json` 输入、`status.csv` 状态、`process.json` 退出码与耗时、求解日志、参数及 `source_snapshot/` Tcl 快照。BFLP 额外保存合成水平响应 CSV 和图片。
 
+各算例默认绘制所有楼层的支撑滞回。当前九层模型的 `brace_hysteresis_all_stories.png` 为 3×3 总览，逐层单图保存在 `hysteresis/brace_hysteresis_story_1.png` 至 `brace_hysteresis_story_9.png`。BFLP 另有 `bflp_combined_hysteresis_all_stories.png` 和 `hysteresis/bflp_combined_hysteresis_story_1.png` 至第 9 层，表示每层两根支撑沿实际安装轴线投影后的合成水平力。总报告提供各算例总览与单图目录链接。
+
+原有 `brace_hysteresis.png`、BFLP 合成响应 PNG/CSV 及五类支撑对比图继续展示 `--story` 选定的关注层（默认第 1 层），所有楼层的单图与总览不受该关注层设置影响。绘制全部楼层时每个算例的原始时程只读取一遍；可使用 `--plots-only` 补画，不重算时程。
+
 `story_drift.csv`、`drift_summary.csv` 及 `comparison_summary.csv` 中的位移角为无量纲，图片显示为百分数。残余位移角取整个自由振动段内有符号响应最大、最小值的平均，再取绝对值；不是最终时刻的单点值。
 
 多条波时，各支撑目录分别保存每条波；顶层四类对比图及其清单增加波名作为前缀，地震波图按波名保存，两类框架图共用。重复运行会更新同名结果。
@@ -176,12 +188,13 @@ python "2.multy-layer model/PY/run.py" --waves "waves/RSN1118_KOBE_TDO000.AT2" -
 | `--jobs 4` | 同时运行的独立求解进程数；默认为 4，绘图始终串行 |
 | `--process-retries 2` | 原生访问冲突后的额外重跑次数；0 表示不重跑，所有尝试均保留证据 |
 | `--resume` / `--rerun` | 默认复用经核对的完整结果；`--rerun` 强制重算所有选中算例 |
-| `--story 1` | 各支撑滞回及合成滞回对比所展示的层号 |
+| `--story 1` | 五类支撑滞回对比及原有单图文件的关注层；逐层图片始终覆盖所有楼层 |
 | `--x-axis brace_strain` | 将各支撑轴力滞回图切换为轴向形变率；合成水平响应及其对比使用层间位移角 |
 | `--duration 2 --free-time 1` | 截取 2 s 地震波并追加 1 s 自由振动，适合检查运行流程 |
 | `--parameters 文件路径` | 以 Tcl 文件覆盖 `0.parameters.tcl` 中的指定参数 |
 | `--build-only` | 只完成建模、重力与模态检查，并绘制框架图 |
 | `--no-plots` | 跳过全部图片、共用对比及框架图，保留主要计算与响应统计 |
+| `--plots-only` | 仅用已完成结果补画和生成报告；不启动求解器，不覆盖计算输入 |
 
 `0.numbering.md` 可查阅编号规则。BFLP 的材料警告和力—变形响应需结合具体记录另外评估；全局时程完成不等于材料内部迭代完全收敛。
 

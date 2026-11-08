@@ -8,8 +8,21 @@ import faulthandler
 import json
 from pathlib import Path
 import sys
+import time
 
 from .config import RunPlan
+
+
+def _replace_snapshot(source: Path, target: Path) -> None:
+    """Allow a brief Windows reader/antivirus lock without losing run state."""
+    for attempt in range(6):
+        try:
+            source.replace(target)
+            return
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(0.02 * 2**attempt)
 
 
 class RunState:
@@ -48,7 +61,7 @@ class RunState:
             writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
             writer.writeheader()
             writer.writerows(rows)
-        temporary.replace(path)
+        _replace_snapshot(temporary, path)
         snapshot = {"phase": self.phase, "error": self.error,
                     "updated_at": datetime.now().astimezone().isoformat(),
                     "total": len(rows), "completed": sum(row["status"] in {"completed", "built"} for row in rows),
@@ -56,7 +69,7 @@ class RunState:
         path = self.output / "run_state.json"
         temporary = path.with_suffix(".json.tmp")
         temporary.write_text(json.dumps(snapshot, indent=2), encoding="utf-8")
-        temporary.replace(path)
+        _replace_snapshot(temporary, path)
 
 
 class _Tee:
