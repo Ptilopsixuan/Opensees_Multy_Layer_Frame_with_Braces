@@ -15,10 +15,7 @@ set outputDir [file join $outputRoot $braceType]
 file mkdir $outputDir
 
 addElasticBeamColumn 3001 101 301 $rigidBraceArea $frameElasticModulus $rigidBraceInertia 3 $rigidSegmentStiffnessFactor
-array unset bflpNetworks
-if {$braceType eq "bflp" && $bflpFormulation eq "explicit"} {
-    addBflpNetwork2D 3002 301 302 $area
-} else {element Truss 3002 301 302 $area 30010}
+element Truss 3002 301 302 $area 30010
 addElasticBeamColumn 3003 302 108 $rigidBraceArea $frameElasticModulus $rigidBraceInertia 3 $rigidSegmentStiffnessFactor
 
 recorder Node -file [file join $outputDir control_node_disp.out] -time -node $controlNode -dof $controlDof disp
@@ -29,10 +26,7 @@ if { $braceType eq "bflp" } {
     node 303 [expr {$p * cos($braceAngle)}] [expr {$h - $p * sin($braceAngle)}]
     node 304 [expr {$w - $p * cos($braceAngle)}] [expr {$p * sin($braceAngle)}]
     addElasticBeamColumn 3004 105 304 $rigidBraceArea $frameElasticModulus $rigidBraceInertia 3 $rigidSegmentStiffnessFactor
-    if {$bflpFormulation eq "explicit"} {
-        addBflpNetwork2D 3005 304 303 $area
-        writeBflpNetworkInfo [file join $outputDir bflp_network.csv]
-    } else {element Truss 3005 304 303 $area 30010}
+    element Truss 3005 304 303 $area 30010
     addElasticBeamColumn 3006 303 104 $rigidBraceArea $frameElasticModulus $rigidBraceInertia 3 $rigidSegmentStiffnessFactor
     lappend braceTags 3005
 }

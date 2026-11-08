@@ -1,10 +1,8 @@
 source [file join [file dirname [file normalize [info script]]] "1.frame.tcl"]
 
 # Parameters 10.14006/j.jzjgxb.2024.0207 Table 3|P6
-set lambdaF [expr {30000.0 / $targetYieldForce}]
-# This should be 0.03 but considering the Spring is sellected which is coresponding to Fpre.
-# If change this lambdaF, the parameters should be changed theoretically.
-# puts "lambdaF: $lambdaF"
+# set lambdaF [expr {30000.0 / $targetYieldForce}]
+set lambdaF 0.05
 set deltaSC 0.025
 set CkRS 3.0
 set dFT 3

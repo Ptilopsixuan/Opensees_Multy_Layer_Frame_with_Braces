@@ -1,4 +1,4 @@
-"""Run cyclic analyses, hysteresis plots, frame layouts and the BFLP comparison."""
+"""Run five brace cyclic analyses, hysteresis plots and frame layouts."""
 from __future__ import annotations
 
 import argparse
@@ -25,10 +25,10 @@ def run_case(args: argparse.Namespace, case_name: str) -> None:
     shutil.copytree(BRACE_HYSTERESIS_DIR / "TCL", case_dir / "source_snapshot", dirs_exist_ok=True)
     (case_dir / "input.json").write_text(json.dumps({
         "brace": case_name, "target_yield_force_N": args.yield_force,
-        "bflp_formulation": args.bflp_formulation if case_name == "bflp" else None,
+        "bflp_formulation": "series" if case_name == "bflp" else None,
     }, indent=2), encoding="utf-8")
     command = [str(args.opensees.resolve()), str(TCL_SCRIPT), case_name,
-               str(args.yield_force), str(args.output.resolve()), args.bflp_formulation]
+               str(args.yield_force), str(args.output.resolve())]
     print(f"Running {case_name} -> {case_dir}", flush=True)
     log_path = case_dir / "opensees.log"
     with log_path.open("w", encoding="utf-8") as log:
@@ -50,12 +50,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--braces", nargs="+", choices=BRACES, default=BRACES)
     parser.add_argument("--yield-force", type=float, default=DEFAULT_YIELD_FORCE, help="Yield force of each brace, N")
-    parser.add_argument("--bflp-formulation", choices=("explicit", "series"), default="explicit")
     parser.add_argument("--output", type=Path, default=BRACE_HYSTERESIS_DIR / "output")
     parser.add_argument("--opensees", type=Path, default=TCL_EXE)
     parser.add_argument("--x-axis", choices=("brace_strain", "story_drift"), default="story_drift")
     parser.add_argument("--no-plots", action="store_true",
-                        help="Run only the selected analyses; skip plots and the extra BFLP comparison")
+                        help="Run only the selected analyses; skip plots")
     args = parser.parse_args()
     if not 0 < args.yield_force < float("inf"):
         parser.error("--yield-force must be finite and positive")
@@ -76,9 +75,6 @@ def main() -> None:
             print(f"Saved: {path}")
         if "bflp" in args.braces:
             path = plot_frame_geometry("bflp", args.output.resolve())
-            print(f"Saved: {path}")
-            from compare import compare_methods
-            path = compare_methods(args.output.resolve(), args.yield_force, args.opensees.resolve())
             print(f"Saved: {path}")
 
 

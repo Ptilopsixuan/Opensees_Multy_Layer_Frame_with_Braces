@@ -19,19 +19,11 @@ proc addElasticBeamColumn {tag nodeI nodeJ area elasticModulus inertia transfTag
     element elasticBeamColumn $tag $nodeI $nodeJ $area [expr {$elasticModulus * $stiffnessFactor}] $inertia $transfTag
 }
 
-# Export physical geometry, mapping explicit BFLP networks to their real endpoints.
+# Export physical nodes and elements for frame plots.
 proc writeFrameGeometry {outputDir} {
-    global bflpNetworks
-    set internalNodes {}
-    foreach tag [array names bflpNetworks] {
-        foreach name {a b proxy} {
-            lappend internalNodes [dict get $bflpNetworks($tag) $name]
-        }
-    }
     set nodeFile [open [file join $outputDir frame_nodes.csv] w]
     puts $nodeFile "node_tag,x_mm,y_mm"
     foreach tag [lsort -integer [getNodeTags]] {
-        if {$tag in $internalNodes} {continue}
         puts $nodeFile "$tag,[nodeCoord $tag 1],[nodeCoord $tag 2]"
     }
     close $nodeFile
@@ -39,13 +31,7 @@ proc writeFrameGeometry {outputDir} {
     set elementFile [open [file join $outputDir frame_elements.csv] w]
     puts $elementFile "element_tag,node_i,node_j"
     foreach tag [lsort -integer [getEleTags]] {
-        if {[info exists bflpNetworks($tag)]} {
-            set nodeI [dict get $bflpNetworks($tag) lower]
-            set nodeJ [dict get $bflpNetworks($tag) upper]
-        } else {
-            lassign [eleNodes $tag] nodeI nodeJ
-            if {$nodeI in $internalNodes || $nodeJ in $internalNodes} {continue}
-        }
+        lassign [eleNodes $tag] nodeI nodeJ
         puts $elementFile "$tag,$nodeI,$nodeJ"
     }
     close $elementFile
@@ -131,7 +117,7 @@ proc writeAnalysisResponseRows {globalFile braceFile step controlNode controlDof
         set controlDisp [nodeDisp $controlNode $controlDof]
         set appliedForce [supportReactionForce]
 
-        set braceDeformation [singleBraceDeformation 3002 301 302 $netDiagonalLength]
+        set braceDeformation [trussDeformation 301 302 $netDiagonalLength]
         set braceForceI [braceAxialForce 3002]
         set braceForceJ [braceAxialForce 3005]
         # Algebraic sum of the two BFLP brace element axialForce responses.
@@ -149,39 +135,23 @@ proc writeAnalysisResponseRows {globalFile braceFile step controlNode controlDof
     writeResponseRows $globalFile $braceFile $step $controlNode $controlDof 3002 301 302 $netDiagonalLength
 }
 
-proc singleBraceDeformation {tag ni nj length} {
-    global bflpNetworks
-    if {[info exists bflpNetworks($tag)]} {return [bflpNetworkDeformation2D $tag]}
-    return [trussDeformation $ni $nj $length]
-}
-
 proc writeBflpResponseRows {step controlDisp length} {
-    global bflpIndividualFile bflpLateralFile bflpBranchFile bflpNetworks
+    global bflpIndividualFile bflpLateralFile
     set horizontal 0.0
     foreach row {{3002 301 302} {3005 304 303}} {
         lassign $row tag ni nj
-        set deformation [singleBraceDeformation $tag $ni $nj $length]
+        set deformation [trussDeformation $ni $nj $length]
         set force [braceAxialForce $tag]
         puts $bflpIndividualFile "$step,$tag,$deformation,$force,[expr {$deformation/$length}]"
         set cosine [expr {([nodeCoord $nj 1]-[nodeCoord $ni 1])/$length}]
         set horizontal [expr {$horizontal+$force*$cosine}]
-        if {[info exists bflpBranchFile]} {
-            set data $bflpNetworks($tag)
-            foreach name {ratchet steel bypass spring} {
-                set element [expr {$name eq "spring" ? $tag : [dict get $data $name]}]
-                set gauge [expr {$length*($name eq "bypass" ? 2.0 : 1.0)}]
-                lassign [eleResponse $element material stressStrain] stress strain
-                set tangent [lindex [eleResponse $element material tangent] 0]
-                puts $bflpBranchFile "$step,$tag,$name,$gauge,[lindex [eleResponse $element deformations] 0],[braceAxialForce $element],$stress,$strain,$tangent"
-            }
-        }
     }
     puts $bflpLateralFile "$step,$controlDisp,$horizontal"
 }
 
 # try Analysis
 proc analyzeOneStep {controlNode controlDof increment testTolerance maxIterations} {
-    global braceType bflpFormulation
+    global braceType
     integrator DisplacementControl $controlNode $controlDof $increment
 
     set strategies [list \
@@ -190,9 +160,11 @@ proc analyzeOneStep {controlNode controlDof increment testTolerance maxIteration
         [list ModifiedNewton [expr {$testTolerance * 10.0}] [expr {$maxIterations * 3}]] \
         [list KrylovNewton [expr {$testTolerance * 10.0}] [expr {$maxIterations * 3}]] \
     ]
-    if {$braceType eq "bflp" && $bflpFormulation eq "explicit"} {
+    if {$braceType eq "bflp"} {
+        # Bracket the line search at ratchet/sleeve stiffness changes. The
+        # default InitialInterpolated search can stall during unloading.
         set strategies [list \
-            [list NewtonLineSearch $testTolerance $maxIterations] \
+            [list {NewtonLineSearch -type Bisection -tol 0.5 -maxIter 50 -minEta 0.01 -maxEta 10.0} $testTolerance $maxIterations] \
             [list Newton $testTolerance $maxIterations] \
             [list KrylovNewton $testTolerance $maxIterations]]
     }
@@ -201,7 +173,7 @@ proc analyzeOneStep {controlNode controlDof increment testTolerance maxIteration
     foreach strategy $strategies {
         lassign $strategy algorithmName tolerance iterations
         test NormDispIncr $tolerance $iterations
-        algorithm $algorithmName
+        algorithm {*}$algorithmName
         set ok [analyze 1]
         if {$ok == 0} {
             break
