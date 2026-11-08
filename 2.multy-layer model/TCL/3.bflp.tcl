@@ -14,7 +14,8 @@ proc make_bflp {Fy elementTag L h theta} {
     set penalty $bflp(penaltyFactor)
 
     # Disc-spring stack and sleeve follow the single-story BFLP method.
-    set Fpre $bflp(Fpre)
+    set preRatio $bflp(preRatio)
+    set Fpre [expr {$Fy*$preRatio}]
     set dSprEffOne [expr {$bflp(dSprAllOne)-$bflp(dSprPreOne)}]
     if {$dSprEffOne <= 0 || $bflp(hSprOne) <= $bflp(dSprPreOne) || $Fpre <= 0 || $bflp(FuSpr) <= $Fpre} {
         error "BFLP $elementTag: invalid disc-spring parameters"
