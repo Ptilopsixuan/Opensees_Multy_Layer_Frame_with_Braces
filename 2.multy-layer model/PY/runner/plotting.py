@@ -20,6 +20,30 @@ def plot_case_results(args: argparse.Namespace, case_dir: Path) -> None:
     plot_brace_hysteresis(case_dir, x_axis=args.x_axis, reference_story=args.story)
 
 
+def plot_stopped_hysteresis(outcomes: list[dict], story: int = 1,
+                            x_axis: str = "story_drift") -> list[str]:
+    """Keep stopped histories visible, without treating them as complete analyses."""
+    from ploter.plot_brace_hysteresis import plot_brace_hysteresis
+
+    errors = []
+    required = ("status.csv", "floor_disp.out", "floors.csv", "brace_info.csv",
+                "numbering.csv", "brace_force.out", "brace_deformation.out")
+    for outcome in outcomes:
+        if outcome["status"] != "failed":
+            continue
+        directory = Path(outcome["case_directory"])
+        if not all((directory / name).is_file() for name in required):
+            continue
+        if read_status(directory).get("status") != "failed":
+            continue
+        try:
+            print(f"Plotting stopped response (INCOMPLETE): {directory}", flush=True)
+            plot_brace_hysteresis(directory, x_axis=x_axis, reference_story=story)
+        except (OSError, ValueError) as exc:
+            errors.append(f"Stopped hysteresis {directory}: {exc}")
+    return errors
+
+
 def plot_run_results(args: argparse.Namespace, waves: list[Path], cases: dict) -> None:
     """Plot only this invocation's successful cases after the analyses finish."""
     from ploter.plot_frame_geometry import plot_case_geometry

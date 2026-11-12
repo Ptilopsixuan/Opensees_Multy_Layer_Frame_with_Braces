@@ -77,6 +77,9 @@ def main() -> int:
             completed = {(i, brace, wave): Path(path) for i, brace, wave, path in payload["completed"]}
             errors.extend(_plot_results(plan, completed))
             if not args.build_only:
+                from .plotting import plot_stopped_hysteresis
+                errors.extend(plot_stopped_hysteresis(payload["outcomes"], story=args.story,
+                                                      x_axis=groups[0].x_axis))
                 from run_report import write_report
                 write_report(output, payload["outcomes"], story=args.story, make_plots=True)
         except Exception as exc:

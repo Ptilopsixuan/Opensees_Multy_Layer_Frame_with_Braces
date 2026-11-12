@@ -73,10 +73,10 @@ def write_report(output: Path, outcomes: list[dict], story: int = 1, make_plots:
     lines = ["# 本次五类支撑运行结果", "",
              f"完成 {len(rows)}/{len(outcomes)} 个算例。只统计本次成功且完整的时程。", "",
              "PGA 单位 gal；位移角单位 %；屋顶位移单位 mm。", "",
-             "| PGA | 支撑 | 最大层间位移角 | 所在层 | 最大残余位移角 | 屋顶位移峰值 | 材料警告数 |",
-             "| ---: | --- | ---: | ---: | ---: | ---: | ---: |"]
+             "| PGA | 地震动 | 支撑 | 最大层间位移角 | 所在层 | 最大残余位移角 | 屋顶位移峰值 | 材料警告数 |",
+             "| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |"]
     for row in rows:
-        lines.append(f"| {row['pga_gal']:g} | {row['brace'].upper()} | "
+        lines.append(f"| {row['pga_gal']:g} | {row['wave']} | {row['brace'].upper()} | "
                      f"{row['peak_story_drift_percent']:.4f} | {row['peak_story']} | "
                      f"{row['max_residual_story_drift_percent']:.4f} | "
                      f"{row['peak_roof_displacement_mm']:.3f} | {row['material_warning_count']} |")
@@ -98,7 +98,7 @@ def write_report(output: Path, outcomes: list[dict], story: int = 1, make_plots:
     if make_plots:
         lines += ["", "## 各算例全部楼层支撑滞回", "",
                   "总览图按楼层排列；逐层单图保存在各算例的 `hysteresis/` 目录。", "",
-                  "| PGA (gal) | 支撑 | 各层轴力滞回 | 双撑合成水平响应 |", "| ---: | --- | --- | --- |"]
+                  "| PGA (gal) | 地震动 | 支撑 | 各层轴力滞回 | 双撑合成水平响应 |", "| ---: | --- | --- | --- | --- |"]
         for row in rows:
             path = Path(row["source_directory"])
             relative = path.relative_to(output).as_posix()
@@ -106,9 +106,26 @@ def write_report(output: Path, outcomes: list[dict], story: int = 1, make_plots:
                 continue
             combined = (f"[各层合成总览]({relative}/bflp_combined_hysteresis_all_stories.png)"
                         if (path / "bflp_combined_hysteresis_all_stories.png").is_file() else "—")
-            lines.append(f"| {row['pga_gal']:g} | {row['brace'].upper()} | "
+            lines.append(f"| {row['pga_gal']:g} | {row['wave']} | {row['brace'].upper()} | "
                          f"[各层轴力总览]({relative}/brace_hysteresis_all_stories.png) · "
                          f"[逐层单图]({relative}/hysteresis/) | {combined} |")
+        stopped = [item for item in outcomes if item["status"] == "failed"]
+        if stopped:
+            lines += ["", "## 提前停止工况的支撑滞回", "",
+                      "仅绘制停止前已记录的响应，图中标注 INCOMPLETE；不作为完整时程，不参与七条平均或残余位移角统计。", "",
+                      "| PGA (gal) | 地震动 | 支撑 | 停止原因 | 各层轴力滞回 | 双撑合成水平响应 |",
+                      "| ---: | --- | --- | --- | --- | --- |"]
+            for item in stopped:
+                path = Path(item["case_directory"])
+                relative = path.relative_to(output).as_posix()
+                axial = (f"[停止前总览]({relative}/brace_hysteresis_all_stories.png) · "
+                         f"[逐层单图]({relative}/hysteresis/)"
+                         if (path / "brace_hysteresis_all_stories.png").is_file() else "无可用曲线")
+                combined = (f"[停止前合成总览]({relative}/bflp_combined_hysteresis_all_stories.png)"
+                            if (path / "bflp_combined_hysteresis_all_stories.png").is_file() else "—")
+                reason = item["message"].replace("|", "\\|").replace("\n", " ")
+                lines.append(f"| {item['target_pga_gal']:g} | {item['wave']} | {item['brace'].upper()} | "
+                             f"{reason} | {axial} | {combined} |")
     if len(profiles) == 1 and make_plots:
         lines += ["", "![各强度最大层间位移角](max_drift_all_levels.png)", "",
                   "![各强度残余层间位移角](residual_drift_all_levels.png)"]

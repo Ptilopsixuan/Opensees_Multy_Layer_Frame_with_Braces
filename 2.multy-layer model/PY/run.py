@@ -1,8 +1,7 @@
-"""日常运行入口：修改下面的常用设置，再点击运行。
+"""高级兼容入口：支持建模检查、原倍率及逐层导图等旧接口。
 
-默认：Kobe 波 × 三档强度 × 五类支撑，共 15 个算例。
-流程：核对已有结果 → 计算缺失算例 → 生成统计、图片和报告。
-内部实现放在 runner/；结构与材料参数仍在 TCL/0.parameters.tcl。
+日常使用 run_kobe.py 或 run_waves.py，生成整理后的可视化报告。
+此入口保留旧输出格式，供专项检查与回归测试使用。
 """
 from runner.config import ROOT, RunDefaults, parse_arguments
 from runner.workflow import execute

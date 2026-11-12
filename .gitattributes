@@ -1,0 +1,3 @@
+# Wave manifests verify original bytes, including line endings.
+*.AT2 -text -whitespace
+*.at2 -text -whitespace

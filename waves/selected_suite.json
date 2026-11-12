@@ -1,0 +1,66 @@
+{
+  "description": "Five natural records shared across three levels; two artificial records specific to each level.",
+  "braces": [
+    "brb",
+    "csc",
+    "tsc",
+    "lpsc",
+    "bflp"
+  ],
+  "analysis_dt_s": 0.002,
+  "free_time_s": 30.0,
+  "total_cases": 105,
+  "levels": [
+    {
+      "pga_gal": 110,
+      "waves": [
+        "RSN3994_SANSIMEO_36153360.AT2",
+        "RSN5780_IWATE_54015EW.AT2",
+        "RSN1762_HECTOR_ABY360.AT2",
+        "RSN6961_DARFIELD_RKACS76E.AT2",
+        "RSN1118_KOBE_TDO000.AT2",
+        "110gal/ART1_110gal_II_G2.AT2",
+        "110gal/ART2_110gal_II_G2.AT2"
+      ]
+    },
+    {
+      "pga_gal": 300,
+      "waves": [
+        "RSN3994_SANSIMEO_36153360.AT2",
+        "RSN5780_IWATE_54015EW.AT2",
+        "RSN1762_HECTOR_ABY360.AT2",
+        "RSN6961_DARFIELD_RKACS76E.AT2",
+        "RSN1118_KOBE_TDO000.AT2",
+        "300gal/ART1_300gal_II_G2.AT2",
+        "300gal/ART2_300gal_II_G2.AT2"
+      ]
+    },
+    {
+      "pga_gal": 510,
+      "waves": [
+        "RSN3994_SANSIMEO_36153360.AT2",
+        "RSN5780_IWATE_54015EW.AT2",
+        "RSN1762_HECTOR_ABY360.AT2",
+        "RSN6961_DARFIELD_RKACS76E.AT2",
+        "RSN1118_KOBE_TDO000.AT2",
+        "510gal/ART1_510gal_II_G2.AT2",
+        "510gal/ART2_510gal_II_G2.AT2"
+      ]
+    }
+  ],
+  "sha256": {
+    "RSN3994_SANSIMEO_36153360.AT2": "7563515932e45f84e4334e993ce559fef64620097d6100102812d388147cf580",
+    "RSN5780_IWATE_54015EW.AT2": "aecbf91a3d27c39268170b67ce0d3a1379b591f11ec513bd89ebcc51c92c665a",
+    "RSN1762_HECTOR_ABY360.AT2": "69598a2020819a6bb564ad1e8d1672b9764ba497b1134de7bfc855e3acf38b18",
+    "RSN6961_DARFIELD_RKACS76E.AT2": "35e81d84a9ccaddb5c80cb648fdcfac41f7a09003145034a99df8289f7238993",
+    "RSN1118_KOBE_TDO000.AT2": "c0eb440f2ede29059b9d9184a4882bb67894455c0ccacec3faa323e7cbb0be69",
+    "110gal/ART1_110gal_II_G2.AT2": "02638226be981902c91e4de4b7e8a24d9307dc9cc560ed4e96d4931b8597e65d",
+    "110gal/ART2_110gal_II_G2.AT2": "fdc1bbe26c324b3038b0d657b0cc402c61121803af669115b53cb7b71d3cb5a8",
+    "300gal/ART1_300gal_II_G2.AT2": "605c1b9da929de39d68bfd86ecadd0381f3c4ad4b4ee72b87096e291368dac09",
+    "300gal/ART2_300gal_II_G2.AT2": "11121e2e975f17923690bc45beb278aa98d3ec6789183c683969edffc640d7ec",
+    "510gal/ART1_510gal_II_G2.AT2": "df6ed6cc8d58e4d09e0edb6335fa59072979145e19a30958b8cf4ff832078c39",
+    "510gal/ART2_510gal_II_G2.AT2": "10fd91bed5e6e19c89f9a431b8b78bee1c0d29559383f51c6ef3b45d223d5b69"
+  },
+  "selection_source": "../output/ground_motion_selection",
+  "note": "300 gal retains the existing project approximation for the design-level earthquake."
+}

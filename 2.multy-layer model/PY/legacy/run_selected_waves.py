@@ -13,8 +13,9 @@ import subprocess
 import sys
 import time
 
-ROOT = Path(__file__).resolve().parents[2]
-MODEL_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[3]
+MODEL_DIR = Path(__file__).resolve().parents[2]
 
 
 def save_progress(output, levels, expected, phase, codes):
@@ -244,7 +245,7 @@ def main():
             argv.append("--no-plots")
         plan = parse_arguments(DEFAULTS, argv)
         assert len(plan.waves) * len(plan.args.braces) == 35
-        commands.append((name, [sys.executable, "-u", str(Path(__file__).with_name("run.py")), *argv]))
+        commands.append((name, [sys.executable, "-u", str(MODEL_DIR / "PY/run.py"), *argv]))
     (output / "batch_commands.json").write_text(json.dumps(commands, indent=2), encoding="utf-8")
     print(f"Starting {total} cases; {len(levels) * args.jobs_per_level} solver slots; {output}", flush=True)
     active, codes = {}, {}

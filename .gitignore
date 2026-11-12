@@ -1,5 +1,13 @@
-.vscode
-__pycache__
+# Local editor and Python environments
+.vscode/
+.venv/
+__pycache__/
+*.py[cod]
+*.nbc
+*.nbi
+.pytest_cache/
+
+# Generated analysis results and historical runs
 XBbrace
 ignore
 output
@@ -9,3 +17,13 @@ test.tcl
 3.real 3D frame
 design
 archive
+*.log
+*.tmp
+
+# Generated landing pages (keep reporting/dashboard.html as source)
+/2.multy-layer model/查看结果.html
+/3.select waves/查看选波.html
+
+# Downloaded PEER source data; see sources/README.md
+/3.select waves/sources/*.xlsx
+/3.select waves/sources/*.zip

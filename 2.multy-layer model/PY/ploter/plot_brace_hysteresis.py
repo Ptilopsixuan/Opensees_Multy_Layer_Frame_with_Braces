@@ -1,5 +1,6 @@
 """Plot all stories' brace hysteresis, individual figures and a panel overview."""
 import argparse
+import json
 import math
 from pathlib import Path
 import shutil
@@ -31,10 +32,13 @@ def _story_grid(stories: list[int]):
 
 
 def plot_brace_hysteresis(case_dir: Path, story: int | None = None, x_axis: str = "story_drift",
-                          *, reference_story: int = 1) -> None:
+                          *, reference_story: int = 1, output: Path | None = None,
+                          overview_only: bool = False) -> None:
     """Load histories once. None plots all stories; reference_story owns legacy names."""
     if x_axis not in X_AXIS_LABELS:
         raise ValueError(f"Unknown x-axis: {x_axis}")
+    if overview_only and story is not None:
+        raise ValueError("overview_only requires all stories")
     time, drift, heights = drift_history(case_dir)
     focus = reference_story if story is None else story
     if not 1 <= focus <= len(heights):
@@ -54,9 +58,20 @@ def plot_brace_hysteresis(case_dir: Path, story: int | None = None, x_axis: str 
     if len(force) != len(time) or not np.allclose(force[:, 0], time, atol=1e-8, rtol=0):
         raise ValueError("Floor and brace histories do not align")
     cosines = brace_direction_cosines(case_dir, info)
-    destination = case_dir / "hysteresis"
-    destination.mkdir(exist_ok=True)
+    figure_root = output if output is not None else case_dir
+    prefix = case_dir.name + "_" if output is not None else ""
+    destination = figure_root if overview_only else figure_root / "hysteresis"
+    destination.mkdir(parents=True, exist_ok=True)
     title = f"{case_dir.parent.name.upper()} | {case_dir.name}"
+    if (case_dir / "input.json").is_file():
+        inputs = json.loads((case_dir / "input.json").read_text(encoding="utf-8"))
+        pga = inputs.get("pga_gal", inputs.get("target_pga_gal"))
+        if pga is not None:
+            title += f" | {pga:g} gal"
+    if (case_dir / "status.csv").is_file():
+        status = {row["key"]: row["value"] for row in table(case_dir, "status.csv")}
+        if status.get("status") == "failed":
+            title += f"\nINCOMPLETE: response before stop at t = {time[-1]:.3f} s"
 
     def style(ax, s, combined=False):
         ax.set(xlabel=X_AXIS_LABELS["story_drift" if combined else x_axis],
@@ -80,31 +95,33 @@ def plot_brace_hysteresis(case_dir: Path, story: int | None = None, x_axis: str 
     paired = [s for s in stories if len(indices_by_story[s]) == 2]
     combined_overview, combined_axes = _story_grid(paired) if story is None and paired else (None, {})
     for s in stories:
-        fig, ax = plt.subplots(figsize=(6, 4.5), layout="constrained")
-        draw_axial(ax, s)
-        fig.suptitle(title)
-        path = destination / f"brace_hysteresis_story_{s}.png"
-        fig.savefig(path, dpi=180)
-        plt.close(fig)
-        if s == focus:
-            shutil.copyfile(path, case_dir / "brace_hysteresis.png")
+        if not overview_only:
+            fig, ax = plt.subplots(figsize=(6, 4.5), layout="constrained")
+            draw_axial(ax, s)
+            fig.suptitle(title)
+            path = destination / f"{prefix}brace_hysteresis_story_{s}.png"
+            fig.savefig(path, dpi=180)
+            plt.close(fig)
+            if s == focus:
+                shutil.copyfile(path, figure_root / f"{prefix}brace_hysteresis.png")
         if overview is not None:
             draw_axial(axial_axes[s], s)
         if s in paired:
             lateral_force = sum((force[:, i+1]*cosines[i] for i in indices_by_story[s]),
                                 start=np.zeros(len(time)))
-            fig, ax = plt.subplots(figsize=(6, 4.5), layout="constrained")
-            ax.plot(drift[:, s-1]*100, lateral_force/1000, color="teal", linewidth=0.8)
-            style(ax, s, combined=True)
-            fig.suptitle(title)
-            path = destination / f"bflp_combined_hysteresis_story_{s}.png"
-            fig.savefig(path, dpi=180)
-            plt.close(fig)
-            if s == focus:
-                shutil.copyfile(path, case_dir / "bflp_combined_hysteresis.png")
-                np.savetxt(case_dir / "bflp_combined_hysteresis.csv",
-                           np.column_stack((time, drift[:, s-1]*heights[s-1], lateral_force)),
-                           delimiter=",", header="time_s,story_displacement_mm,projected_resistance_N", comments="")
+            if not overview_only:
+                fig, ax = plt.subplots(figsize=(6, 4.5), layout="constrained")
+                ax.plot(drift[:, s-1]*100, lateral_force/1000, color="teal", linewidth=0.8)
+                style(ax, s, combined=True)
+                fig.suptitle(title)
+                path = destination / f"{prefix}bflp_combined_hysteresis_story_{s}.png"
+                fig.savefig(path, dpi=180)
+                plt.close(fig)
+                if s == focus:
+                    shutil.copyfile(path, figure_root / f"{prefix}bflp_combined_hysteresis.png")
+                    np.savetxt(figure_root / f"{prefix}bflp_combined_hysteresis.csv",
+                               np.column_stack((time, drift[:, s-1]*heights[s-1], lateral_force)),
+                               delimiter=",", header="time_s,story_displacement_mm,projected_resistance_N", comments="")
             if combined_overview is not None:
                 combined_axes[s].plot(drift[:, s-1]*100, lateral_force/1000, color="teal", linewidth=0.8)
                 style(combined_axes[s], s, combined=True)
@@ -112,7 +129,7 @@ def plot_brace_hysteresis(case_dir: Path, story: int | None = None, x_axis: str 
                       (combined_overview, "bflp_combined_hysteresis_all_stories.png")]:
         if fig is not None:
             fig.suptitle(title, fontsize=12)
-            fig.savefig(case_dir / name, dpi=180)
+            fig.savefig(figure_root / (prefix + name), dpi=180)
             plt.close(fig)
     print(f"Saved hysteresis stories {', '.join(map(str, stories))}: {destination}", flush=True)
 
@@ -122,5 +139,8 @@ if __name__ == "__main__":
     parser.add_argument("case_dir", type=Path)
     parser.add_argument("--story", type=int, help="Plot one story; omit to plot all stories")
     parser.add_argument("--x-axis", choices=tuple(X_AXIS_LABELS), default="story_drift")
+    parser.add_argument("--output", type=Path, help="Save figures separately from raw solver data")
+    parser.add_argument("--overview-only", action="store_true", help="Only save all-story panels")
     args = parser.parse_args()
-    plot_brace_hysteresis(args.case_dir.resolve(), args.story, args.x_axis)
+    plot_brace_hysteresis(args.case_dir.resolve(), args.story, args.x_axis,
+                          output=args.output, overview_only=args.overview_only)
