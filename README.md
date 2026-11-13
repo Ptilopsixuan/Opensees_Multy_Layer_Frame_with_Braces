@@ -9,15 +9,16 @@
 | `3.select waves/` | PEER 选波、波形复核和反应谱；独立于结构计算 |
 | `waves/` | 结构分析输入的 AT2 地震波 |
 
-多层模型只需选择两个入口：
+多层模型在 `2.multy-layer model/PY/` 中提供三个直接运行的 Python 文件，修改顶部 `SETTINGS` 后点击运行：
 
-- **1_Kobe三水准.cmd**：Kobe × 110、300、510 gal × 五类支撑，共 15 个工况。
-- **2_地震波批量.cmd**：输入统一 PGA（回车为 510 gal），计算 waves 顶层所有 AT2 × 五类支撑。
+- **run_kobe.py**：Kobe × 110、300、510 gal × 五类支撑，共 15 个工况。
+- **run_waves.py**：设置统一 PGA（默认 510 gal），计算指定目录全部 AT2 × 五类支撑。
+- **plot_wave_time_history.py**：指定波名，绘制原始或调幅后的地震动时程图。
 
-完成后自动打开离线图形报告。支撑图像集中保存，数值与日志放入 data/；日常看网页即可。层间位移角停止限制保留为 10%。
+两个计算入口完成后自动打开离线图形报告。支撑图像集中保存，数值与日志放入 data/；日常看网页即可。层间位移角停止限制保留为 10%。
 
-运行需要 Windows、带 NumPy/Matplotlib 的 Python 和根目录的 OpenSeesChuckv2.exe（含 LPSCED 材料）；Tcl 运行环境沿用现有配置。启动器会寻找本机 Miniconda、现有工作环境或 PATH 内的 Python。
+运行需要 Windows、带 NumPy/Matplotlib 的 Python 和根目录的 OpenSeesChuckv2.exe（含 LPSCED 材料）；Tcl 运行环境沿用现有配置。在编辑器中选择已安装依赖的 Python 解释器即可；无需 CMD 或 PowerShell 启动器。辅助代码集中在 `PY/toolkit/`。
 
 模型参数仍在 `2.multy-layer model/TCL/0.parameters.tcl`。基本文献：[周颖等，体系及设计方法](https://doi.org/10.14006/j.jzjgxb.2019.0070)、[CSC/TSC](https://doi.org/10.1002/eqe.3463)、[LPSC](https://doi.org/10.1002/eqe.3704)。
 
-旧版长说明保存在 `docs/旧版项目说明.md`，其中旧入口和旧路径以各文件夹的新 README 为准。
+日常运行、专项检查和模型参数统一见 [多层模型 README](2.multy-layer%20model/README.md)。

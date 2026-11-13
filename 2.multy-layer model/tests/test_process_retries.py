@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 PY_DIR = Path(__file__).resolve().parents[1] / "PY"
 sys.path.insert(0, str(PY_DIR))
-from runner.case import finish_case, make_case, read_status, write_case_inputs
-from runner import solver
+from toolkit.runner.case import finish_case, make_case, read_status, write_case_inputs
+from toolkit.runner import solver
 
 
 class NativeProcessRetries(unittest.TestCase):
@@ -29,12 +29,6 @@ class NativeProcessRetries(unittest.TestCase):
             def __init__(self, command, **kwargs):
                 self.returncode = exit_codes[len(commands)]
                 commands.append(command.copy())
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                return False
 
             def wait(self, **kwargs):
                 with (case / "status.csv").open("w", newline="") as stream:

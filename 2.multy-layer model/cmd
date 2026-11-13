@@ -1,6 +1,0 @@
-# 从 frame 项目根目录运行；Python 使用当前终端选择的环境。
-# 默认完成五类计算、个体图、共用对比、地震波图和两类框架图。
-python "2.multy-layer model/PY/run.py"
-
-# 检查流程时可只运行短时程，并保存到独立目录：
-# python "2.multy-layer model/PY/run.py" --duration 2 --free-time 1 --output "2.multy-layer model/output_short"

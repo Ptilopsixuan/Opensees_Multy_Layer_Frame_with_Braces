@@ -27,3 +27,5 @@ archive
 # Downloaded PEER source data; see sources/README.md
 /3.select waves/sources/*.xlsx
 /3.select waves/sources/*.zip
+/3.select waves/input/
+/3.select waves/downloads/
