@@ -21,6 +21,7 @@ from .case import can_reuse, finish_case, make_case, read_status, save_case_meta
 from .config import BRACE_TYPES, MODEL_DIR, ROOT, RunDefaults, parse_arguments
 from .solver import run_solvers
 from .state import RunState, run_logging
+from toolkit.peer import load_suite
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class SuiteSettings:
     wave_dir: Path = ROOT / 'waves'
     recursive: bool = False
     open_report: bool = False
+    peer_csv: Path | None = None
 
 
 def discover_waves(directory: Path, recursive=False) -> list[Path]:
@@ -42,7 +44,7 @@ def discover_waves(directory: Path, recursive=False) -> list[Path]:
 
 
 def build_plan(settings: SuiteSettings, argv=None):
-    parser = argparse.ArgumentParser(description='Kobe 三水准分析' if settings.mode == 'kobe' else '地震波统一 PGA 批量分析')
+    parser = argparse.ArgumentParser(description='地震动批量分析：PEER 逐条系数或统一 PGA')
     if settings.mode == 'kobe':
         parser.add_argument('--gal', type=float, nargs='+', default=settings.levels)
         default_waves = [ROOT / 'waves/RSN1118_KOBE_TDO000.AT2']
@@ -50,6 +52,8 @@ def build_plan(settings: SuiteSettings, argv=None):
         parser.add_argument('--gal', type=float, default=settings.gal)
         default_waves = None
     parser.add_argument('--wave-dir', type=Path, default=settings.wave_dir)
+    parser.add_argument('--peer-csv', type=Path, default=settings.peer_csv,
+                        help='按 PEER CSV 的 H1 文件名和最终 Scale Factor 计算')
     parser.add_argument('--waves', nargs='+', type=Path, default=default_waves)
     parser.add_argument('--recursive', action='store_true', default=settings.recursive,
                         help='包含波形子目录')
@@ -70,21 +74,34 @@ def build_plan(settings: SuiteSettings, argv=None):
     opening.add_argument('--no-open', dest='open', action='store_false', help='不自动打开图形报告')
     parser.set_defaults(open=settings.open_report)
     options = parser.parse_args(argv)
+    supplied = sys.argv[1:] if argv is None else argv
+    explicit_gal = any(a == '--gal' or a.startswith('--gal=') for a in supplied)
+    explicit_peer = any(a == '--peer-csv' or a.startswith('--peer-csv=') for a in supplied)
+    if explicit_gal and not explicit_peer:
+        options.peer_csv = None
+    peer = options.peer_csv is not None
+    if peer and (settings.mode == 'kobe' or options.waves or explicit_gal):
+        parser.error('PEER 系数不能与 Kobe、--waves 或 --gal 混用')
     if options.report_only and (options.rerun or options.retry_stopped):
         parser.error('--report-only 不能与重新计算选项一起使用')
     try:
-        waves = [w.resolve() for w in options.waves] if options.waves else discover_waves(options.wave_dir, options.recursive)
-    except ValueError as exc:
+        if peer:
+            options.peer_report, options.peer_records = load_suite(options.peer_csv, options.wave_dir)
+            waves = [Path(r['actual_path']) for r in options.peer_records]
+        else:
+            waves = [w.resolve() for w in options.waves] if options.waves else discover_waves(options.wave_dir, options.recursive)
+    except (ValueError, OSError) as exc:
         parser.error(str(exc))
     if not waves:
         parser.error('没有找到 AT2 地震波')
     levels = list(options.gal) if settings.mode == 'kobe' else [options.gal]
     if any(not np.isfinite(g) or g <= 0 for g in levels):
         parser.error('PGA 必须为正数，单位 gal')
-    name = '01_Kobe三水准' if settings.mode == 'kobe' else f'02_Waves统一调幅/{levels[0]:g}gal'
+    name = (f'03_PEER/{options.peer_csv.stem}' if peer else
+            '01_Kobe三水准' if settings.mode == 'kobe' else f'02_Waves统一调幅/{levels[0]:g}gal')
     output = (options.output or MODEL_DIR / 'output' / name).resolve()
     data = output / 'data/cases'
-    arguments = ['--gal', *map(str, levels), '--waves', *map(str, waves), '--braces', *options.braces,
+    arguments = [*(['--scale', '1'] if peer else ['--gal', *map(str, levels)]), '--waves', *map(str, waves), '--braces', *options.braces,
                  '--jobs', str(options.jobs), '--analysis-dt', str(options.analysis_dt),
                  '--free-time', str(options.free_time), '--output', str(data), '--opensees', str(options.opensees), '--no-plots']
     for name in ('duration', 'wave_dt', 'parameters'):
@@ -93,7 +110,9 @@ def build_plan(settings: SuiteSettings, argv=None):
             arguments += ['--' + name.replace('_', '-'), str(value)]
     plan = parse_arguments(RunDefaults(), arguments)
     for group in plan.groups:
-        group.output = data / f'{group.gal:g}gal'
+        group.output = data / ('PEER' if peer else f'{group.gal:g}gal')
+        if peer:
+            group.peer_records = {r['actual_path']: r for r in options.peer_records}
     plan.output = output / 'data/logs'
     return options, plan, output
 
@@ -106,6 +125,8 @@ def legacy_roots(level):
 
 
 def import_history(case):
+    if case.args.gal is None:
+        return False
     for root in legacy_roots(case.args.gal):
         if not (root / case.brace / case.wave.stem).is_dir():
             continue
@@ -129,7 +150,8 @@ def archive_case(case, output):
     source = case.directory.resolve()
     if not source.exists():
         return
-    target = output / 'data/history' / datetime.now().strftime('%Y%m%d_%H%M%S_%f') / f'{case.args.gal:g}gal' / case.brace / case.wave.stem
+    level = 'PEER' if case.args.gal is None else f'{case.args.gal:g}gal'
+    target = output / 'data/history' / datetime.now().strftime('%Y%m%d_%H%M%S_%f') / level / case.brace / case.wave.stem
     if not source.is_relative_to(output / 'data/cases') or not target.resolve().is_relative_to(output / 'data/history'):
         raise ValueError('历史记录路径超出本批结果目录')
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -165,8 +187,14 @@ def main(settings: SuiteSettings, argv=None):
                'waves': [str(w) for w in plan.waves], 'analysis_dt_s': options.analysis_dt,
                'free_time_s': options.free_time, 'duration_s': options.duration,
                'source_sha256': {str(w): hashlib.sha256(w.read_bytes()).hexdigest() for w in plan.waves}}
+    if options.peer_csv:
+        context.update(mode='peer', title=f'PEER 逐条系数分析 · {options.peer_csv.stem}',
+                       scale_source=str(options.peer_csv.resolve()),
+                       scale_source_sha256=hashlib.sha256(options.peer_csv.read_bytes()).hexdigest(),
+                       records=options.peer_records, spectrum_damping=float(options.peer_report.criteria['dampingratio']))
     from toolkit.reporting.dashboard import write_progress
     with run_logging(plan.output):
+        (plan.output / 'batch_inputs.json').write_text(json.dumps(context, ensure_ascii=False, indent=2), encoding='utf-8')
         state = RunState(plan)
         for row in state.outcomes:
             row['reportable'] = False

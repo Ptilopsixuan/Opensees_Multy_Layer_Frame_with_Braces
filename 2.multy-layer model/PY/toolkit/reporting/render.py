@@ -23,7 +23,8 @@ def numeric_row(r, output):
     peak = np.max(np.abs(r['drift']), axis=0)
     status, inputs, path = r['status'], r['inputs'], r['path']
     period = next(float(row['period_s']) for row in table(path, 'periods.csv') if int(row['mode']) == 1)
-    return dict(pga_gal=float(inputs['pga_gal']), brace=r['outcome']['brace'], wave=r['outcome']['wave'],
+    return dict(pga_gal=float(inputs['pga_gal']), scale_factor=float(inputs['scale']),
+                brace=r['outcome']['brace'], wave=r['outcome']['wave'],
                 status='completed' if r['complete'] else 'stopped',
                 response_end_s=float(r['time'][-1]), target_end_s=float(status['target_time_s']),
                 peak_drift_percent=float(peak.max()), critical_story=int(peak.argmax()+1),
@@ -37,17 +38,18 @@ def numeric_row(r, output):
 
 def plot_profiles(output, context, profiles, rows):
     levels = context['levels']
+    peer = context['mode'] == 'peer'
     wave_count = len(context['waves'])
     fig, axes = plt.subplots(2, len(levels), figsize=(5.2*len(levels), 9), squeeze=False, layout='constrained')
     averages = []
     for column, level in enumerate(levels):
         omitted = []
         for brace in context['braces']:
-            items = [r for r in rows if np.isclose(r['pga_gal'], level) and r['brace'] == brace and r['status'] == 'completed']
+            items = [r for r in rows if (peer or np.isclose(r['pga_gal'], level)) and r['brace'] == brace and r['status'] == 'completed']
             if len(items) != wave_count:
                 omitted.append(f'{brace.upper()} {len(items)}/{wave_count}')
                 continue
-            selected = [p for p in profiles if np.isclose(p['pga_gal'], level) and p['brace'] == brace and p['status'] == 'completed']
+            selected = [p for p in profiles if (peer or np.isclose(p['pga_gal'], level)) and p['brace'] == brace and p['status'] == 'completed']
             for s in sorted({p['story'] for p in selected}):
                 floor = [p for p in selected if p['story'] == s]
                 averages.append(dict(pga_gal=level, brace=brace, story=s,
@@ -59,7 +61,7 @@ def plot_profiles(output, context, profiles, rows):
                 ax.plot([p[key] for p in profile], [p['story'] for p in profile], 'o-', color=COLORS[brace], label=brace.upper(), markersize=4)
         for index, label in enumerate(('Peak interstory drift (%)', 'Residual interstory drift (%)')):
             ax = axes[index, column]
-            title = f'{level:g} gal'
+            title = 'PEER final scale factors' if peer else f'{level:g} gal'
             if omitted:
                 title += '\nExcluded incomplete groups: ' + ', '.join(omitted)
             ax.set(title=title, xlabel=label, ylabel='Story', xlim=(0, None))
@@ -68,7 +70,8 @@ def plot_profiles(output, context, profiles, rows):
                 ax.legend(fontsize=8)
             else:
                 ax.text(.5, .5, 'No complete record groups', transform=ax.transAxes, ha='center')
-    fig.suptitle('Kobe | Three intensity levels' if context['mode'] == 'kobe' else f'Mean of {wave_count} complete records | {levels[0]:g} gal')
+    fig.suptitle('Kobe | Three intensity levels' if context['mode'] == 'kobe' else
+                 f'Mean of {wave_count} complete records | ' + ('PEER final scale factors' if peer else f'{levels[0]:g} gal'))
     path = output / '01_结构响应/响应总览.png'
     fig.savefig(path, dpi=165)
     plt.close(fig)
@@ -89,20 +92,21 @@ def write_report(output, context, outcomes):
     for item in outcomes:
         groups[item['target_pga_gal'], item['wave']].append(item)
     for (level, name), items in groups.items():
-        label = f'{level:g}gal'
+        label = 'PEER' if level is None else f'{level:g}gal'
         print(f'整理图像：{label} / {name}', flush=True)
         responses = []
         for item in items:
             try:
                 r = read_response(item)
             except (OSError, ValueError, KeyError) as exc:
-                rows.append(dict(pga_gal=level, brace=item['brace'], wave=name, status='unavailable',
+                rows.append(dict(pga_gal=level, scale_factor=None, brace=item['brace'], wave=name, status='unavailable',
                                  response_end_s=None, target_end_s=None, peak_drift_percent=None,
                                  critical_story=None, residual_drift_percent=None, roof_peak_mm=None,
                                  period_1_s=None, material_warnings=None, minimum_dt_s=None,
                                  stop_reason=item['message'] or str(exc), data_directory=''))
                 continue
             responses.append(r)
+            actual_pga = float(r['inputs']['pga_gal'])
             row = numeric_row(r, output)
             rows.append(row)
             for index in range(len(r['heights'])):
@@ -112,10 +116,10 @@ def write_report(output, context, outcomes):
             brace_output = output / '02_支撑滞回' / item['brace'].upper() / label
             plot_brace_hysteresis(r['path'], output=brace_output, overview_only=True)
             asset(brace_output / f'{name}_brace_hysteresis_all_stories.png', '支撑滞回',
-                  f'{item["brace"].upper()} · {level:g} gal · 九层轴力滞回', level, name, item['brace'], not r['complete'])
+                  f'{item["brace"].upper()} · {actual_pga:g} gal · 九层轴力滞回', level, name, item['brace'], not r['complete'])
             combined = brace_output / f'{name}_bflp_combined_hysteresis_all_stories.png'
             if combined.is_file():
-                asset(combined, '支撑滞回', f'BFLP · {level:g} gal · 九层水平合成滞回', level, name, item['brace'], not r['complete'])
+                asset(combined, '支撑滞回', f'BFLP · {actual_pga:g} gal · 九层水平合成滞回', level, name, item['brace'], not r['complete'])
         if not responses:
             continue
         response_dir = output / '01_结构响应' / label
@@ -125,23 +129,26 @@ def write_report(output, context, outcomes):
         per_level = brace_dir / label
         (per_level / '对比').mkdir(parents=True, exist_ok=True)
         response_dir.mkdir(parents=True, exist_ok=True)
-        plot_wave_comparisons(responses, Path(name), level, per_level, response_dir)
+        wave_pga = float(responses[0]['inputs']['pga_gal'])
+        plot_wave_comparisons(responses, Path(name + '.AT2'), wave_pga, per_level, response_dir)
         source_comparison = per_level / '对比' / f'{name}_all_stories.png'
         target_comparison = comparison_dir / label / source_comparison.name
         target_comparison.parent.mkdir(parents=True, exist_ok=True)
         source_comparison.replace(target_comparison)
-        (per_level / '对比').rmdir()
-        per_level.rmdir()
+        if not any((per_level / '对比').iterdir()):
+            (per_level / '对比').rmdir()
+        if not any(per_level.iterdir()):
+            per_level.rmdir()
         incomplete = any(not r['complete'] for r in responses)
-        asset(response_dir / f'{name}_response.png', '结构响应', f'{level:g} gal · 位移角与屋顶位移', level, name, stopped=incomplete)
-        asset(target_comparison, '支撑对比', f'{level:g} gal · 五类支撑九层对比', level, name, stopped=incomplete)
+        asset(response_dir / f'{name}_response.png', '结构响应', f'{wave_pga:g} gal · 位移角与屋顶位移', level, name, stopped=incomplete)
+        asset(target_comparison, '支撑对比', f'{wave_pga:g} gal · 五类支撑九层对比', level, name, stopped=incomplete)
         representative = responses[0]
         motion_dir = output / '03_输入与模型' / label
         inputs = representative['inputs']
         motion = plot_wave_time_history(representative['path'] / 'accel_g.txt', motion_dir,
                                        gravity=float(inputs['gravity_acceleration_mm_s2']),
                                        wave_dt=inputs['wave_dt_s'], scale=inputs['scale'], wave_name=name)
-        asset(Path(motion['image']), '输入与模型', f'{name} · 实际输入 {level:g} gal', level, name)
+        asset(Path(motion['image']), '输入与模型', f'{name} · 实际输入 {wave_pga:g} gal', level, name)
     averages, overview = plot_profiles(output, context, profiles, rows)
     asset(overview, '总览', '层间响应总览')
     for brace in ('brb', 'bflp'):

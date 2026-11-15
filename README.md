@@ -5,14 +5,14 @@
 | 文件夹 | 用途 |
 | --- | --- |
 | `1.brace hysteresis/` | 五类支撑单元的滞回验证 |
-| `2.multy-layer model/` | 九层框架：Kobe 三水准案例、地震波统一调幅批量分析 |
-| `3.select waves/` | PEER 选波、波形复核和反应谱；独立于结构计算 |
+| `2.multy-layer model/` | 九层框架：Kobe 案例、PEER 逐条系数和统一 PGA 批量分析 |
+| `3.select waves/` | 读取已下载记录与 CSV，绘制单条反应谱、平均谱和目标谱 |
 | `waves/` | 结构分析输入的 AT2 地震波 |
 
 多层模型在 `2.multy-layer model/PY/` 中提供三个直接运行的 Python 文件，修改顶部 `SETTINGS` 后点击运行：
 
 - **run_kobe.py**：Kobe × 110、300、510 gal × 五类支撑，共 15 个工况。
-- **run_waves.py**：设置统一 PGA（默认 510 gal），计算指定目录全部 AT2 × 五类支撑。
+- **run_waves.py**：默认读取 searchResults13458.csv 的 45 条 H1 和最终系数，计算五类支撑；peer_csv=None 可使用统一 PGA 模式。
 - **plot_wave_time_history.py**：指定波名，绘制原始或调幅后的地震动时程图。
 
 两个计算入口完成后自动打开离线图形报告。支撑图像集中保存，数值与日志放入 data/；日常看网页即可。层间位移角停止限制保留为 10%。

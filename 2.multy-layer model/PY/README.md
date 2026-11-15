@@ -5,7 +5,7 @@
 | 文件 | 用途 | 常改设置 |
 | --- | --- | --- |
 | `run_kobe.py` | Kobe × 110、300、510 gal × 五类支撑 | `levels`、`jobs` |
-| `run_waves.py` | 读取指定目录的 AT2，每条分别调幅到统一 PGA 后批量计算 | `wave_dir`、`gal`、`recursive`、`jobs` |
+| `run_waves.py` | 按 PEER CSV 的 H1 和最终系数批量计算；也支持统一 PGA | `peer_csv`、`wave_dir`、`jobs` |
 | `plot_wave_time_history.py` | 绘制指定地震动的加速度时程，无需运行结构计算 | `waves`、`wave_dir`、`gal`、`units`、`output` |
 
 绘图的 `waves` 可填写一个或多个文件名（相对于 `wave_dir`），也可填绝对路径。`gal=None` 绘制原始波；例如 `gal=510` 时，每条波分别调幅到 510 gal 后绘图。图像和 `wave_summary.csv` 默认保存在 `../output/wave_time_histories/`，保存后自动打开图片。两个计算入口完成后自动打开离线报告；可在顶部关闭 `open_report` / `open_images`。
@@ -39,4 +39,6 @@ python "2.multy-layer model/PY/toolkit/ploter/plot_frame_constraints.py" --brace
 
 计算流程：核对输入 → 复用结果 → 计算缺失工况 → 独立进程串行绘图 → 离线图形报告。默认每工况保存九层滞回总览，BFLP 另保存双撑水平合成总览。
 
-所有 raw 数值、CSV、状态和日志进入报告目录下的 `data/`。图像进入 `01_结构响应/`、`02_支撑滞回/`、`03_输入与模型/`。计算结果的目录结构和日常操作见 [上级 README](../README.md)。PEER 选波与反应谱位于项目根目录的 `3.select waves/PY/`。
+所有 raw 数值、CSV、状态和日志进入报告目录下的 `data/`。图像进入 `01_结构响应/`、`02_支撑滞回/`、`03_输入与模型/`。计算结果的目录结构和日常操作见 [上级 README](../README.md)。地震动反应谱位于项目根目录的 `3.select waves/PY/`。
+
+当前 run_waves.py 默认输入 searchResults13458.csv 与 UnscaledAccRecord13458/，输出 output/03_PEER/searchResults13458/。peer_csv=None 时 gal 才生效。CSV 和记录读取共用 toolkit/peer.py。

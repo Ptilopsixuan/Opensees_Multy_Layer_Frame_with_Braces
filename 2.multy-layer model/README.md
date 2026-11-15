@@ -10,13 +10,17 @@
 
 结果在 `output/01_Kobe三水准/查看结果.html`。当前 Kobe 记录全长 139.99 s，随后自由振动 30 s。
 
-## 2. 地震波统一调幅批量分析
+## 2. 按 PEER 最终系数批量分析
 
-在编辑器中打开 **PY/run_waves.py**，修改顶部的 `gal=510` 后点击运行。`wave_dir` 指定波形目录，`recursive` 控制是否扫描子目录，`jobs` 控制并发数。
+打开 **PY/run_waves.py**，直接运行。默认使用 `waves/searchResults13458.csv` 和 `waves/UnscaledAccRecord13458/`，严格按 CSV 的 H1 文件名与 **Scale Factor** 运行 **45 条 × 五类支撑 = 225 工况**。不采用 Initial-search Scale Factor，不重新按 MSE 筛选，也不再归一化到 510 gal。
 
-自动读取项目根目录 **waves 顶层的全部 AT2**，每条波按自身加速度峰值分别调幅到同一个 PGA，再运行五类支撑。波的数量不固定；目前顶层是 5 条天然波，510 gal 对应 25 工况。默认不扫描子文件夹中的人工波。
+正式计算使用完整记录、0.002 s 基础步长和 30 s 自由振动。结构参数和 3% 阻尼沿用当前 Tcl 模型；CSV 中 5% 阻尼只用于反应谱绘图。地震动以 g 输入，实际 PGA 按模型的 g=9816 mm/s² 换算并记录。
 
-结果按强度分开，例如 `output/02_Waves统一调幅/510gal/查看结果.html`。
+结果在 `output/03_PEER/searchResults13458/查看结果.html`。采用英文原始数据目录以兼容当前旧版 OpenSees 的文件读取。报告中 PGA 是每条波调幅后的实际值，平均层间响应按完整的 45 条波求算术平均。停止工况单独标记，不用于残余值及完整波组平均。
+
+顶部 `peer_csv` 和 `wave_dir` 可更换输入，`jobs` 控制并发。每工况 `input.json` 保存最终系数、H1 文件及 CSV 哈希；`data/logs/batch_inputs.json` 保存整批输入。重启入口时自动核验并复用匹配结果。
+
+如需旧的统一 PGA 模式，将 `peer_csv=None`，再设置 `wave_dir`、`gal` 和 `recursive`；结果仍在 `output/02_Waves统一调幅/`。命令行显式传入 `--gal` 可切换到该模式，不能与显式 `--peer-csv` 混用。
 
 ## 3. 绘制指定的地震动
 
@@ -76,7 +80,7 @@ python "2.multy-layer model/PY/plot_wave_time_history.py" --wave-dir "D:/motions
 
 `--rerun` 重算全部所选工况；旧算例先移到本套结果的 `data/history/`。`--recursive` 明确包含波形子目录；`--braces` 选择支撑；`--output` 指定一套结果的输出目录。`--duration` 仅用于截短调试，正式运行不设置。
 
-原先 105 工况、天然波旧报告及零散波形图保留在 `output/_历史结果/`。新入口可以核对并导入这些旧结果。PEER 选波与反应谱已独立放到平行的 `3.select waves/`。
+原先 105 工况、天然波旧报告及零散波形图保留在 `output/_历史结果/`。新入口可以核对并导入这些旧结果。地震动反应谱已独立放到平行的 `3.select waves/`。
 
 ## 模型参数与实现
 

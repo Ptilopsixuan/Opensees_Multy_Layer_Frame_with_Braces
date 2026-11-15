@@ -50,7 +50,10 @@ def make_case(args: argparse.Namespace, brace: str, wave: Path) -> PreparedCase:
         acceleration = acceleration[:points]
         if len(acceleration) < 2:
             raise ValueError("--duration must include at least two samples")
-    scale = args.scale
+    peer = getattr(args, 'peer_records', {}).get(str(wave.resolve()))
+    if getattr(args, 'peer_records', None) and peer is None:
+        raise ValueError(f'PEER 清单没有此记录：{wave}')
+    scale = peer['scale_factor'] if peer else args.scale
     if args.pga is not None:
         peak = float(np.max(np.abs(acceleration)))
         if peak == 0:
@@ -74,6 +77,8 @@ def make_case(args: argparse.Namespace, brace: str, wave: Path) -> PreparedCase:
         "hysteresis_story": args.story, "hysteresis_x_axis": args.x_axis,
         "parameter_overrides": str(args.parameters.resolve()) if args.parameters else None,
     }
+    if peer:
+        manifest['peer_record'] = peer
     command = [
         str(args.opensees.resolve()), str(MODEL_DIR / "TCL" / "5.analysis.tcl"),
         brace, str(accel_file), str(wave_dt), str(scale), str(analysis_dt),
@@ -134,6 +139,8 @@ def can_reuse(case: PreparedCase) -> bool:
         inputs = json.loads((directory / "input.json").read_text(encoding="utf-8"))
         if inputs.get("brace") != case.brace or inputs.get("target_pga_gal") != args.gal:
             return False
+        if args.gal is None and not np.isclose(inputs['scale'], case.manifest['scale'], rtol=1e-12, atol=0):
+            return False
         if args.gal is not None and not np.isclose(inputs["pga_gal"], args.gal, rtol=1e-10, atol=1e-10):
             return False
         if not args.build_only:
@@ -191,6 +198,9 @@ def finish_case(case: PreparedCase, process_info: dict) -> Path:
         raise RuntimeError(f"{brace}: {detail}. See {case_dir / 'opensees.log'}")
     if args.gal is not None and not np.isclose(manifest["pga_gal"], args.gal, rtol=1e-10, atol=1e-10):
         raise RuntimeError(f"{brace}: actual PGA {manifest['pga_gal']} gal differs from target {args.gal} gal")
+    peer = getattr(args, 'peer_records', {}).get(str(case.wave.resolve()))
+    if peer and not np.isclose(manifest['scale'], peer['scale_factor'], rtol=1e-12, atol=0):
+        raise RuntimeError(f"{brace}: actual scale {manifest['scale']} differs from PEER Scale Factor {peer['scale_factor']}")
     print(f"{label} PGA={manifest['pga_gal']:.8g} gal, scale={manifest['scale']:.10g}", flush=True)
     if not args.build_only:
         from toolkit.results import summarize

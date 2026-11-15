@@ -10,7 +10,7 @@
   <section id="cases"><div class="section-heading"><div><span class="eyebrow">02 / CASES</span><h2>各工况关键结果</h2></div><span class="muted">点击表头可排序；点击工况行查看对应图像</span></div>
     <div class="filters"><label>强度<select id="level-filter"></select></label><label>地震波<select id="wave-filter"></select></label><label>支撑<select id="brace-filter"></select></label><label>状态<select id="status-filter"><option value="all">全部状态</option><option value="completed">完整完成</option><option value="stopped">停止 / 缺失</option></select></label><button id="reset" class="secondary">重置筛选</button></div>
     <p id="case-count" class="muted"></p><div class="table-wrap"><table><thead><tr>
-      <th data-sort="pga_gal">PGA<br>gal</th><th data-sort="wave">地震波</th><th data-sort="brace">支撑</th><th data-sort="status">状态</th><th data-sort="peak_drift_percent">最大位移角<br>%</th><th data-sort="critical_story">所在层</th><th data-sort="residual_drift_percent">残余位移角<br>%</th><th data-sort="roof_peak_mm">屋顶位移峰值<br>mm</th><th data-sort="period_1_s">一阶周期<br>s</th><th data-sort="material_warnings">材料警告</th>
+      <th data-sort="pga_gal">PGA<br>gal</th><th data-sort="scale_factor">放大系数</th><th data-sort="wave">地震波</th><th data-sort="brace">支撑</th><th data-sort="status">状态</th><th data-sort="peak_drift_percent">最大位移角<br>%</th><th data-sort="critical_story">所在层</th><th data-sort="residual_drift_percent">残余位移角<br>%</th><th data-sort="roof_peak_mm">屋顶位移峰值<br>mm</th><th data-sort="period_1_s">一阶周期<br>s</th><th data-sort="material_warnings">材料警告</th>
     </tr></thead><tbody id="case-body"></tbody></table></div>
     <p class="muted">停止工况的“最大位移角”和“屋顶位移峰值”仅对应停止前已记录响应；残余值留空。残余位移角取自由振动段带符号极值的平均，再取绝对值。</p>
     <details id="diagnostics"><summary>停止原因与材料警告</summary><div id="diagnostic-list"></div></details>

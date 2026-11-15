@@ -28,7 +28,7 @@ def write_dashboard(output: Path, payload: dict):
 def write_catalog(model: Path):
     """One stable landing page for the two daily workflows and all batch PGAs."""
     cards = []
-    for folder in ('01_Kobe三水准', '02_Waves统一调幅'):
+    for folder in ('01_Kobe三水准', '02_Waves统一调幅', '03_PEER'):
         root = model / 'output' / folder
         for report in sorted(root.rglob('查看结果.html')) if root.exists() else []:
             metadata = report.parent / 'data/logs/report_data.json'
@@ -37,7 +37,7 @@ def write_catalog(model: Path):
             payload = json.loads(metadata.read_text(encoding='utf-8'))
             context, rows = payload['context'], payload['rows']
             completed = sum(r['status'] == 'completed' for r in rows)
-            level = ' / '.join(f'{v:g} gal' for v in context['levels'])
+            level = 'PEER H1 · 最终 Scale Factor' if context['mode'] == 'peer' else ' / '.join(f'{v:g} gal' for v in context['levels'])
             href = html.escape(os.path.relpath(report, model).replace('\\', '/'), quote=True)
             cards.append(f'<a class="card" href="{href}"><span>{html.escape(level)}</span>'
                          f'<h2>{html.escape(context["title"])}</h2><b>{completed} / {len(rows)} 完整完成</b>'
@@ -46,7 +46,7 @@ def write_catalog(model: Path):
     <title>九层框架 · 查看结果</title><style>body{{font:16px/1.7 "Microsoft YaHei",sans-serif;background:#f1f5f5;color:#183541;margin:0}}main{{max-width:1080px;margin:auto;padding:56px 24px}}h1{{font-size:36px}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px;margin:32px 0}}.card{{display:block;background:white;border:1px solid #d7e3e4;border-top:5px solid #168080;border-radius:12px;padding:28px;color:inherit;text-decoration:none}}.card:hover{{box-shadow:0 8px 28px #17394118}}.card span{{color:#167d7d}}.card h2{{font-size:23px}}.card p,p{{color:#587078}}a{{color:#126e72}}</style>
     <main><p>九层框架 · BRB / CSC / TSC / LPSC / BFLP</p><h1>选择要查看的结果</h1>
     <p>报告包含图形总览、可筛选结果表和可放大的支撑图像。</p><div class="grid">{''.join(cards)}</div>
-    <p><a href="../3.select waves/查看选波.html">PEER 选波与反应谱 →</a></p>
+    <p><a href="../3.select waves/README.md">地震动反应谱绘图说明 →</a></p>
     <p>重新分析：在编辑器中打开 PY/run_kobe.py 或 PY/run_waves.py，修改顶部 SETTINGS 后点击运行。指定地震动绘图使用 PY/plot_wave_time_history.py。</p></main></html>'''
     (model / '查看结果.html').write_text(content, encoding='utf-8')
 
@@ -58,7 +58,7 @@ def write_progress(output, context, state):
     refresh = '<meta http-equiv="refresh" content="12">' if active else ''
     complete = sum(row['status'] == 'completed' for row in state.outcomes)
     stopped = sum(row['status'] == 'failed' for row in state.outcomes)
-    rows = ''.join(f'<tr><td>{r["target_pga_gal"]:g} gal</td><td>{html.escape(r["wave"])}</td>'
+    rows = ''.join(f'<tr><td>{format(r["target_pga_gal"], "g") + " gal" if r["target_pga_gal"] is not None else "PEER 系数"}</td><td>{html.escape(r["wave"])}</td>'
                    f'<td>{r["brace"].upper()}</td><td>{html.escape({"completed":"完成","failed":"停止","queued":"等待","running":"计算中","solved":"待整理","retrying":"重试中","interrupted":"已停止"}.get(r["status"], r["status"]))}</td>'
                    f'<td>{html.escape(r["message"])}</td></tr>' for r in state.outcomes)
     content = f'''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{refresh}

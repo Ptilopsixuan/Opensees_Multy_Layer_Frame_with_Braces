@@ -21,7 +21,9 @@ def matching_stopped(case) -> bool:
         status = read_status(path)
         if process['return_code'] == 0 or process['command'] != case.command or status.get('status') != 'failed':
             return False
-        if not np.isclose(float(status['pga_gal']), case.args.gal, rtol=1e-10):
+        if case.args.gal is not None and not np.isclose(float(status['pga_gal']), case.args.gal, rtol=1e-10):
+            return False
+        if case.args.gal is None and not np.isclose(float(status['ground_motion_scale']), case.manifest['scale'], rtol=1e-12, atol=0):
             return False
         sources = list((MODEL_DIR / 'TCL').glob('*.tcl'))
         snapshot = path / 'source_snapshot'

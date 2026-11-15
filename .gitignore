@@ -27,4 +27,6 @@ select_wave_workflow
 *.zip
 *.AT2
 *.DT2
+*.csv
+*.png
 UnscaledAccRecord13458
