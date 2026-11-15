@@ -22,10 +22,9 @@ archive
 
 # Generated landing pages (keep reporting/dashboard.html as source)
 /2.multy-layer model/查看结果.html
-/3.select waves/查看选波.html
 
-# Downloaded PEER source data; see sources/README.md
-/3.select waves/sources/*.xlsx
-/3.select waves/sources/*.zip
-/3.select waves/input/
-/3.select waves/downloads/
+select_wave_workflow
+*.zip
+*.AT2
+*.DT2
+UnscaledAccRecord13458
