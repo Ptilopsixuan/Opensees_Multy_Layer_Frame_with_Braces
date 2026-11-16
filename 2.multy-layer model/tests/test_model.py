@@ -174,7 +174,7 @@ class BraceInstallationTest(unittest.TestCase):
 
     def test_all_braces_install_without_force_and_respond_to_excitation(self):
         parameters = self.directory / "gravity_audit.tcl"
-        parameters.write_text(GRAVITY_DOMAIN_AUDIT, encoding="utf-8")
+        parameters.write_text(GRAVITY_DOMAIN_AUDIT + "\nset braceInstallAfterGravity 1\n", encoding="utf-8")
         cases = self.run_model("after_gravity", "--parameters", str(parameters), build_only=False)
         initial_periods = []
         for brace, case in cases.items():
@@ -187,22 +187,28 @@ class BraceInstallationTest(unittest.TestCase):
                 self.assertLessEqual(float(status["installation_max_brace_deformation_mm"]), 1e-6)
                 self.assertAlmostEqual(float(status["gravity_reaction_N"]) /
                                        float(status["gravity_load_N"]), 1.0, places=6)
-                self.assertAlmostEqual(float(status["gravity_load_N"]), 22969440.0)
-                gravity_nodes = {row["gravity_node"] for row in read_rows(case / "floors.csv")}
+                self.assertAlmostEqual(float(status["gravity_load_N"]), 30699000.0)
+                floors = read_rows(case / "floors.csv")
+                gravity_nodes = {row["gravity_node"] for row in floors}
+                mass_nodes = {row[key] for row in floors for key in ("left_node", "right_node")}
+                middle_nodes = {str(10108 + 100 * i) for i in range(9)}
                 domain = read_rows(case / "gravity_domain.csv")
                 self.assertEqual(len(gravity_nodes), 9)
-                self.assertTrue(gravity_nodes <= {row["node"] for row in domain})
+                self.assertEqual(len(mass_nodes), 18)
+                self.assertTrue(gravity_nodes | mass_nodes <= {row["node"] for row in domain})
                 for row in domain:
-                    on_gravity_frame = row["node"] in gravity_nodes
-                    expected = [260, 0, 260, 0, 0, 0] if on_gravity_frame else [0] * 6
+                    node = row["node"]
+                    expected = [130, 0, 130, 0, 0, 0] if node in mass_nodes else [0] * 6
                     np.testing.assert_allclose([float(row[f"mass_{dof}"]) for dof in range(1, 7)],
                                                expected, atol=1e-10, rtol=0,
-                                               err_msg=f"node {row['node']}")
-                    self.assertAlmostEqual(float(row["load_z_N"]),
-                                           -2552160.0 if on_gravity_frame else 0.0)
-                    self.assertAlmostEqual(float(row["mass_1"]) *
-                                           float(status["gravity_acceleration_mm_s2"]),
-                                           -float(row["load_z_N"]))
+                                               err_msg=f"node {node}")
+                    load = (2789000.0 if node in gravity_nodes else
+                            266000.0 if node in mass_nodes else
+                            30000.0 if node in middle_nodes else 0.0)
+                    self.assertAlmostEqual(float(row["load_z_N"]), -load)
+                beam_loads = [row for row in read_rows(case / "numbering.csv")
+                              if row["category"] == "load" and row["role"] == "gravity-beam-point"]
+                self.assertEqual(len(beam_loads), 27)
                 self.assertAlmostEqual(float(status["reached_time_s"]), 0.03)
                 forces = np.loadtxt(case / "brace_force.out")[:, 1:]
                 np.testing.assert_allclose(forces[0], 0.0, atol=1.0)
@@ -221,7 +227,7 @@ class BraceInstallationTest(unittest.TestCase):
         self.assertEqual(len(read_rows(cases["tsc"] / "tsc_material_info.csv")), 9)
 
     def test_mass_and_gravity_can_be_overridden_independently(self):
-        for mass, load, g in ((310.0, 2552160.0, 9816.0), (260.0, 2700000.0, 10000.0)):
+        for mass, load, g in ((155.0, 2789000.0, 9816.0), (130.0, 2078000.0, 10000.0)):
             with self.subTest(mass=mass, load=load, g=g):
                 parameters = self.directory / "independent_mass_gravity.tcl"
                 parameters.write_text(GRAVITY_DOMAIN_AUDIT +
@@ -230,18 +236,23 @@ class BraceInstallationTest(unittest.TestCase):
                 case = self.run_model(f"independent_{mass}_{load}", "--braces", "brb",
                                       "--parameters", str(parameters))["brb"]
                 domain = read_rows(case / "gravity_domain.csv")
-                self.assertAlmostEqual(sum(float(row["mass_1"]) for row in domain), 9 * mass)
-                self.assertAlmostEqual(sum(float(row["mass_3"]) for row in domain), 9 * mass)
-                self.assertAlmostEqual(sum(float(row["load_z_N"]) for row in domain), -9 * load)
+                self.assertAlmostEqual(sum(float(row["mass_1"]) for row in domain), 18 * mass)
+                self.assertAlmostEqual(sum(float(row["mass_3"]) for row in domain), 18 * mass)
+                # Only the midpoint beam load is nodal; two 30 kN loads are element loads.
+                self.assertAlmostEqual(sum(float(row["load_z_N"]) for row in domain),
+                                       -9 * (load + 2 * 266000.0 + 30000.0))
                 status = {row["key"]: row["value"] for row in read_rows(case / "status.csv")}
-                self.assertAlmostEqual(float(status["gravity_reaction_N"]), 9 * load, places=3)
+                self.assertAlmostEqual(float(status["gravity_reaction_N"]),
+                                       9 * (load + 2 * 266000.0 + 90000.0), places=3)
 
     def test_common_switch_installs_all_braces_before_gravity(self):
         parameters = self.directory / "before_gravity.tcl"
         # Verify the alternate installation stage with a small nonzero load,
         # independently of the default full-load construction sequence.
         parameters.write_text("set braceInstallAfterGravity 0\n"
-                              "set gravityColumnLoad 25521.6\n", encoding="utf-8")
+                              "set gravitySideLoad 2660.0\n"
+                              "set gravityBeamTotalLoad 900.0\n"
+                              "set gravityColumnLoad 27890.0\n", encoding="utf-8")
         for brace, case in self.run_model("before_gravity", "--parameters", str(parameters)).items():
             with self.subTest(brace=brace):
                 status = {row["key"]: row["value"] for row in read_rows(case / "status.csv")}

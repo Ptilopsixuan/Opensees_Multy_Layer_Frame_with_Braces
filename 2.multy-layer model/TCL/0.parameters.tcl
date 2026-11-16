@@ -94,12 +94,13 @@ set integrationPoints 5
 # ======================================================================
 # =============================== Gravity ==============================
 # ======================================================================
-# Total floor mass in each of UX and UZ, concentrated at the gravity-column node (tonne).
-# Combines the former two 130-tonne nodal masses.
-set m 260.0
-# Total downward load per floor at the same gravity-column node (N).
-# Default matches 260 tonne at g=9816 mm/s^2; mass and load remain independent inputs.
-set gravityColumnLoad 2552160.0
+# Mass at EACH lateral-frame floor node in UX and UZ (tonne); total floor mass is 2*m.
+set m 130.0
+# Restore the reference loading layout and magnitudes; loads are independent of mass.
+set gravitySideLoad 266000.0
+set gravityColumnLoad 2789000.0
+# Three equal point loads on the lateral beam at Width/4, Width/2 and 3*Width/4 (N).
+set gravityBeamTotalLoad 90000.0
 # Pinching4 envelope: {M1 theta1 M2 theta2 M3 theta3 M4 theta4}.
 set roofSpringEnvelope {3800000 0.0042 7500000 0.05 7500000 0.097 750000 0.1067}
 set gravitySpringEnvelope {5500000 0.0042 11000000 0.05 11000000 0.1 1100000 0.11}
