@@ -8,6 +8,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
 
 
 CURRENT_DIR = Path(__file__).resolve().parent.parent
@@ -21,6 +22,24 @@ X_AXIS_LABELS = {
     "brace_strain": "Brace axial strain (%)",
     "story_drift": "Story drift ratio (%)",
 }
+
+
+def shared_force_ticks(output_root: Path = OUTPUT_ROOT) -> tuple[float, ...]:
+    """Use one symmetric force scale for every individual hysteresis figure."""
+    peak_force_kn = 0.0
+    for filename, force_column in (
+        ("brace_force_displacement.csv", "brace_force_N"),
+        ("brace_individual_response.csv", "brace_force_N"),
+        ("bflp_combined_hysteresis.csv", "projected_resistance_N"),
+    ):
+        for csv_path in output_root.glob(f"*/{filename}"):
+            with csv_path.open(newline="", encoding="utf-8") as stream:
+                for row in csv.DictReader(stream):
+                    peak_force_kn = max(peak_force_kn, abs(float(row[force_column])) / 1000)
+    # Round the peak force outwards to readable, equally spaced tick marks.
+    extent = max(peak_force_kn, 1.0)
+    locator = MaxNLocator(nbins=10, symmetric=True, steps=[1, 2, 2.5, 5, 10])
+    return tuple(float(tick) for tick in locator.tick_values(-extent, extent))
 
 
 def frame_height_mm(case_dir: Path) -> float:
@@ -82,8 +101,11 @@ def load_brace_history(case_name: str, output_root: Path = OUTPUT_ROOT,
 
 
 def plot_brace_hysteresis(case_name: str = CASE_NAME, output_root: Path = OUTPUT_ROOT,
-                          x_axis: str = DEFAULT_X_AXIS) -> Path:
+                          x_axis: str = DEFAULT_X_AXIS, *,
+                          y_ticks: tuple[float, ...] | None = None) -> Path:
     histories = load_brace_history(case_name, output_root, x_axis)
+    if y_ticks is None:
+        y_ticks = shared_force_ticks(output_root)
 
     fig, ax = plt.subplots(figsize=(7, 5), constrained_layout=True)
     colors = ("#2b6cb0", "#c23b22", "#2f855a", "#efe63a", "#805ad5")
@@ -104,6 +126,8 @@ def plot_brace_hysteresis(case_name: str = CASE_NAME, output_root: Path = OUTPUT
     ax.axvline(0.0, color="#888888", linewidth=0.8)
     ax.set_xlabel(X_AXIS_LABELS[x_axis])
     ax.set_ylabel("Brace axial force (kN)")
+    ax.set_yticks(y_ticks)
+    ax.set_ylim(y_ticks[0], y_ticks[-1])
     ax.set_title("Brace hysteresis")
     ax.grid(True, color="#dddddd", linewidth=0.6)
     ax.legend(frameon=False)
@@ -112,12 +136,15 @@ def plot_brace_hysteresis(case_name: str = CASE_NAME, output_root: Path = OUTPUT
     fig.savefig(output_path, dpi=180)
     plt.close(fig)
     if case_name == "bflp":
-        plot_bflp_branches(output_root / case_name, x_axis)
+        plot_bflp_branches(output_root / case_name, x_axis, y_ticks=y_ticks)
     return output_path
 
 
-def plot_bflp_branches(case_dir: Path, x_axis: str = DEFAULT_X_AXIS) -> None:
+def plot_bflp_branches(case_dir: Path, x_axis: str = DEFAULT_X_AXIS, *,
+                       y_ticks: tuple[float, ...] | None = None) -> None:
     """Show individual axial forces and the summed horizontal brace resistance."""
+    if y_ticks is None:
+        y_ticks = shared_force_ticks(case_dir.parent)
     individual = case_dir / "brace_individual_response.csv"
     combined = case_dir / "bflp_combined_hysteresis.csv"
     if individual.exists():
@@ -131,6 +158,8 @@ def plot_bflp_branches(case_dir: Path, x_axis: str = DEFAULT_X_AXIS) -> None:
         for tag, values in histories.items():
             ax.plot([x for x, _ in values], [y for _, y in values], lw=1, label=f"Brace {tag}")
         ax.set(xlabel=X_AXIS_LABELS[x_axis], ylabel="Axial force (kN)", title="BFLP: individual diagonal responses")
+        ax.set_yticks(y_ticks)
+        ax.set_ylim(y_ticks[0], y_ticks[-1])
         ax.legend(frameon=False)
         ax.grid(alpha=.25)
         fig.savefig(case_dir / "bflp_axial_hysteresis.png", dpi=180)
@@ -144,6 +173,8 @@ def plot_bflp_branches(case_dir: Path, x_axis: str = DEFAULT_X_AXIS) -> None:
                 [float(row["projected_resistance_N"])/1000 for row in rows], color="teal", lw=1)
         ax.set(xlabel=X_AXIS_LABELS["story_drift"], ylabel="Sum of brace horizontal forces (kN)",
                title="BFLP: combined horizontal response")
+        ax.set_yticks(y_ticks)
+        ax.set_ylim(y_ticks[0], y_ticks[-1])
         ax.grid(alpha=.25)
         fig.savefig(case_dir / "bflp_combined_hysteresis.png", dpi=180)
         plt.close(fig)

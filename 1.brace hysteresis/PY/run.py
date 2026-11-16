@@ -40,9 +40,6 @@ def run_case(args: argparse.Namespace, case_name: str) -> None:
     # This OpenSees executable can return zero even when a Tcl script aborts.
     if result.returncode != 0 or status.get("status") != "completed":
         raise RuntimeError(f"{case_name} did not complete; see {log_path}")
-    if not args.no_plots:
-        from plot_brace_hysteresis import plot_brace_hysteresis
-        plot_brace_hysteresis(case_name, args.output.resolve(), args.x_axis)
     print(f"{case_name}: completed ({status['accepted_steps']} accepted steps)", flush=True)
 
 
@@ -61,6 +58,14 @@ def main() -> None:
         parser.error(f"OpenSees executable not found: {args.opensees}")
     for case_name in args.braces:
         run_case(args, case_name)
+    if not args.no_plots:
+        # All force histories must be available before choosing the common scale.
+        from plot_brace_hysteresis import plot_brace_hysteresis, shared_force_ticks
+        y_ticks = shared_force_ticks(args.output.resolve())
+        for case_name in args.braces:
+            path = plot_brace_hysteresis(case_name, args.output.resolve(), args.x_axis,
+                                         y_ticks=y_ticks)
+            print(f"Saved: {path}")
     if not args.no_plots and len(args.braces) > 1:
         from plot_brace_comparison import plot_brace_comparison
         path = plot_brace_comparison(tuple(args.braces), args.x_axis, args.output.resolve())
