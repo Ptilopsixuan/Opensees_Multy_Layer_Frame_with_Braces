@@ -130,7 +130,7 @@ set failed [catch {
         csvRow $statusFile {status built}
     } else {
         # 3. Uniform excitation in global X; input acceleration is in g.
-        timeSeries Path 602 -dt $waveDt -filePath $accelFile -factor [expr {$groundScale*$g*11/51}]
+        timeSeries Path 602 -dt $waveDt -filePath $accelFile -factor [expr {$groundScale*$g}]
         logTag timeSeries 602 0 earthquake "Path file=$accelFile dt=$waveDt scale=$groundScale g=$g"
         pattern UniformExcitation 602 1 -accel 602
         logTag pattern 602 0 earthquake "UniformExcitation direction=1 series=602"

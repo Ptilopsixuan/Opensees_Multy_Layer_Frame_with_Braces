@@ -27,8 +27,8 @@ def main() -> int:
     if not (MODEL_PY / "toolkit" / "runner" / "suites.py").is_file():
         raise FileNotFoundError(f"找不到多层框架模型入口：{MODEL_PY}")
     sys.path.insert(0, str(MODEL_PY))
-    from toolkit.console import configure_console
-    from toolkit.runner.suites import SuiteSettings, main as run_suite
+    from toolkit.console import configure_console                       # type: ignore
+    from toolkit.runner.suites import SuiteSettings, main as run_suite  # type: ignore
 
     configure_console()
     # 先由第一个文件读取并核对 H1、采样信息和最终放大系数。

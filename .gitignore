@@ -30,3 +30,4 @@ select_wave_workflow
 *.csv
 *.png
 UnscaledAccRecord13458
+tests
