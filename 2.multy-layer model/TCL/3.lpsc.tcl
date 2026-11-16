@@ -42,16 +42,16 @@ proc make_lpsc {Fy elementTag L h theta} {
     set Dopen [expr {$Fpre/$Fy*$lS*$fy/$E/3.0}]
     set eopen [expr {$Dopen/$lPT}]
     set fadj [expr {$fpre-$k3*$Dopen/$APT}]
-    addMaterial $elementTag ElasticBilin [expr {$mat+4}] [expr {$fadj/$eopen}] [expr {$lpsc(EPT)/10000.0}] $eopen
+    addMaterial $elementTag ElasticBilin [expr {$mat+4}] [expr {$fadj/$eopen}] [expr {$lpsc(EPT)/100.0}] $eopen
     addMaterial $elementTag Parallel [expr {$mat+5}] [expr {$mat+3}] [expr {$mat+4}]
 
     # Energy-dissipating branch: ratchet + reinforcing steel.
     addMaterial $elementTag Ratchet [expr {$mat+6}] [expr {$CkRS*$E}] [expr {$lpsc(dFT)/$lS}]
-    addMaterial $elementTag Elastic [expr {$mat+7}] [expr {$E/10000.0}]
+    addMaterial $elementTag Elastic [expr {$mat+7}] [expr {$E/100.0}]
     addMaterial $elementTag Parallel [expr {$mat+8}] [expr {$mat+6}] [expr {$mat+7}]
     addMaterial $elementTag ReinforcingSteel [expr {$mat+9}] $fy $lpsc(fuS) $E [expr {$lpsc(hS)*$E}] $esh $lpsc(euS)
     addMaterial $elementTag MinMax [expr {$mat+10}] [expr {$mat+9}] -max $lpsc(euS)
-    addMaterial $elementTag Elastic [expr {$mat+11}] [expr {$E/10000.0}]
+    addMaterial $elementTag Elastic [expr {$mat+11}] [expr {$E/100.0}]
     addMaterial $elementTag Parallel [expr {$mat+12}] [expr {$mat+10}] [expr {$mat+11}]
     addMaterial $elementTag Series [expr {$mat+13}] [expr {$mat+8}] [expr {$mat+12}]
     addMaterial $elementTag LPSCED $mat $lpsc(PTRatio) $SRatio [expr {$APT/$AS}] [expr {$mat+5}] [expr {$mat+13}]
