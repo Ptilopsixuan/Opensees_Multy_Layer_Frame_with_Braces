@@ -17,7 +17,7 @@ import webbrowser
 import numpy as np
 
 from .cache import import_verified, matching_stopped
-from .case import can_reuse, finish_case, make_case, read_status, save_case_metadata, write_case_inputs
+from .case import can_reuse, finish_case, make_case, save_case_metadata, write_case_inputs
 from .config import BRACE_TYPES, MODEL_DIR, ROOT, RunDefaults, parse_arguments
 from .solver import run_solvers
 from .state import RunState, run_logging
@@ -212,8 +212,9 @@ def main(settings: SuiteSettings, argv=None):
                                 state.rows[str(case.directory)]['reportable'] = True
                                 state.update(case, 'completed', reused=True)
                             elif not options.rerun and not options.retry_stopped and matching_stopped(case):
+                                status = save_case_metadata(case)
                                 state.rows[str(case.directory)]['reportable'] = True
-                                state.update(case, 'failed', read_status(case.directory).get('message', 'Analysis stopped'), reused=True)
+                                state.update(case, 'failed', status.get('message', 'Analysis stopped'), reused=True)
                             elif options.report_only:
                                 state.update(case, 'failed', '没有可核对的已有结果；本次只整理报告，没有启动求解器')
                             else:

@@ -6,6 +6,7 @@ from collections import defaultdict
 import faulthandler
 import json
 from pathlib import Path
+import textwrap
 
 import matplotlib
 matplotlib.use('Agg')
@@ -63,7 +64,7 @@ def plot_profiles(output, context, profiles, rows):
             ax = axes[index, column]
             title = 'PEER final scale factors' if peer else f'{level:g} gal'
             if omitted:
-                title += '\nExcluded incomplete groups: ' + ', '.join(omitted)
+                title += '\nExcluded incomplete groups:\n' + textwrap.fill(', '.join(omitted), width=36)
             ax.set(title=title, xlabel=label, ylabel='Story', xlim=(0, None))
             ax.grid(alpha=0.2)
             if ax.lines:
@@ -98,6 +99,7 @@ def write_report(output, context, outcomes):
         for item in items:
             try:
                 r = read_response(item)
+                row = numeric_row(r, output)
             except (OSError, ValueError, KeyError) as exc:
                 rows.append(dict(pga_gal=level, scale_factor=None, brace=item['brace'], wave=name, status='unavailable',
                                  response_end_s=None, target_end_s=None, peak_drift_percent=None,
@@ -106,8 +108,7 @@ def write_report(output, context, outcomes):
                                  stop_reason=item['message'] or str(exc), data_directory=''))
                 continue
             responses.append(r)
-            actual_pga = float(r['inputs']['pga_gal'])
-            row = numeric_row(r, output)
+            actual_pga = row['pga_gal']
             rows.append(row)
             for index in range(len(r['heights'])):
                 profiles.append(dict(pga_gal=level, brace=item['brace'], wave=name, status=row['status'], story=index+1,

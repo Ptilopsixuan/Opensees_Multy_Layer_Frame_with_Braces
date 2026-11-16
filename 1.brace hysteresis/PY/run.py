@@ -53,8 +53,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=BRACE_HYSTERESIS_DIR / "output")
     parser.add_argument("--opensees", type=Path, default=TCL_EXE)
     parser.add_argument("--x-axis", choices=("brace_strain", "story_drift"), default="story_drift")
-    parser.add_argument("--no-plots", action="store_true",
-                        help="Run only the selected analyses; skip plots")
+    parser.add_argument("--no-plots", action="store_true", help="Run only the selected analyses; skip plots")
     args = parser.parse_args()
     if not 0 < args.yield_force < float("inf"):
         parser.error("--yield-force must be finite and positive")

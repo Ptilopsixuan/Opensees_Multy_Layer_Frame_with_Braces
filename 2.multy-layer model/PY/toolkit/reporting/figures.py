@@ -34,6 +34,13 @@ def read_response(outcome):
     path = Path(outcome['case_directory'])
     status = {row['key']: row['value'] for row in table(path, 'status.csv')}
     inputs = json.loads((path / 'input.json').read_text(encoding='utf-8'))
+    # 旧的停止工况可能只有分析前的 input.json；实际输入以求解器记录为准。
+    runtime_fields = {name: name for name in ('analysis_dt_s', 'gravity_acceleration_mm_s2',
+                                             'source_pga_g', 'source_pga_gal', 'pga_g', 'pga_gal')}
+    runtime_fields['scale'] = 'ground_motion_scale'
+    for name, status_name in runtime_fields.items():
+        if inputs.get(name) is None and status_name in status:
+            inputs[name] = float(status[status_name])
     complete = outcome['status'] == 'completed'
     if complete:
         case = load_case(path, outcome['brace'])
