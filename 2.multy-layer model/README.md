@@ -88,8 +88,7 @@ python "2.multy-layer model/PY/plot_wave_time_history.py" --wave-dir "D:/motions
 
 调幅以绝对加速度最大值为 PGA，保留正负方向、采样间隔与时长：`倍率 = 目标 PGA(gal) × 10 / (原记录 PGA(g) × 模型 g(mm/s²))`。模型 g 在 Tcl 参数覆盖生效后读取；当前 `g=9816 mm/s²`，510 gal 约为 0.51956 g。使用 `--duration` 时按截取后的记录峰值调幅。算例中的 `accel_g.txt` 保留未乘倍率的数据，求解器通过 Path 的 factor 施加倍率，报告绘制实际调幅后的输入。
 
-<details>
-<summary>框架截面、支撑屈服力与截面尺寸</summary>
+### 框架截面、支撑屈服力与截面尺寸
 
 五类支撑模型统一采用下表。参数文件按 **1 层至 9 层** 排列；Fy 为每根支撑的输入屈服轴力，kN 乘以 1000 后以 N 写入 `braceYieldForces`，直接使用表值，不另乘放大系数；BFLP 每层两根支撑各使用该层完整 Fy。
 
@@ -124,10 +123,7 @@ python "2.multy-layer model/PY/plot_wave_time_history.py" --wave-dir "D:/motions
 
 重力跨截面仍按现有等效模型分别乘以 `gravityColumnMultiplier=7.0`、`gravityBeamMultiplier=6.5`；上表为单根构件的截面。截面性质沿用当前无圆角 H 形截面计算及纤维离散方式。
 
-</details>
-
-<details>
-<summary>支撑构造、安装阶段与求解策略</summary>
+### 支撑构造、安装阶段与求解策略
 
 BFLP 采用原来的 ElasticPPGap、Ratchet、ReinforcingSteel 和碟簧材料串并联装配，每根物理支撑只创建一个 truss，每层两根交叉支撑，共 18 个 truss。多层模型只保留此串并联材料实现，状态记录中的 `bflp_formulation` 固定为 `series`。ElasticPPGap 罚刚度系数和弹性正则化分母恢复为历史原值 `10000`。五类支撑统一由 `braceInstallAfterGravity` 控制安装阶段：默认 `1`，先由框架承担重力，再安装支撑核心；设为 `0` 时，所有支撑均在重力加载前安装。实际阶段写入各算例状态和对比清单。
 
@@ -147,10 +143,7 @@ BFLP 求解策略直接保存在 `function.tcl`，点击 Run 与命令行均会�
 
 本项目求解器的 `getTime` 只返回小数点后六位，后处理统一使用 `1e-6 s` 的终点容差，仍要求求解器报告 `completed`；明显截断的响应会被拒绝。
 
-</details>
-
-<details>
-<summary>Tcl 文件职责</summary>
+### Tcl 文件职责
 
 | 文件 | 用途 |
 | --- | --- |
@@ -161,8 +154,6 @@ BFLP 求解策略直接保存在 `function.tcl`，点击 Run 与命令行均会�
 | `4.brace.tcl` | 支撑安装、重力后安装阶段及支撑信息导出 |
 | `5.analysis.tcl` | 重力平衡、模态分析、地震时程、记录器及完成状态 |
 | `function.tcl` | 输出初始化与信息导出、截面计算、单元创建、参数检查及自适应求解等公共函数 |
-
-</details>
 
 ## 专项工具
 
@@ -181,8 +172,7 @@ python "2.multy-layer model/PY/toolkit/runner/advanced.py" --scale 1 --braces br
 
 专项工具的 `--plots-only` 使用保存的输入和 Tcl 快照，允许当前 Tcl 已变化，但仍校验正常退出记录和完整响应；缺失或不完整时会报错，不会补算。绘图请求、错误清单分别保存在指定输出目录的 `plot_request.json`、`plot_result.json`，异常调用栈见 `plot_fault.log`。日常入口的 `--report-only` 按当前所选输入核验已有结果，两者对应各自的输出格式。
 
-<details>
-<summary>专项工具参数与旧输出文件</summary>
+## 专项工具参数与旧输出文件
 
 | 参数 | 用途 |
 | --- | --- |
@@ -206,8 +196,6 @@ python "2.multy-layer model/PY/toolkit/runner/advanced.py" --scale 1 --braces br
 专项工具默认保存九层滞回总览及 `hysteresis/` 中的逐层单图；BFLP 另保存合成水平响应。`--story` 选择旧单图与五类支撑对比的关注层，不影响全部楼层的输出。日常计算入口将总览图集中在 `02_支撑滞回/`，默认不额外生成逐层单图。
 
 `--no-plots` 仍保留数值统计与结果索引。仅将求解器完成、进程正常退出且覆盖目标终点的响应纳入完整结果，失败工况保留诊断信息并返回非零退出码。
-
-</details>
 
 ## 修改代码
 
