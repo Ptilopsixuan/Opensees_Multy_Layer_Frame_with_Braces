@@ -1,4 +1,4 @@
-"""功能一：Kobe 波 × 三档强度 × 五类支撑。修改 SETTINGS 后直接运行。"""
+"""功能一：Kobe 波 X 三档强度 X 五类支撑。修改 SETTINGS 后直接运行。"""
 from toolkit.runner.suites import SuiteSettings, main
 from toolkit.console import configure_console
 

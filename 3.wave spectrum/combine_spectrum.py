@@ -18,8 +18,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 import code_spectrum as code_spec
-from spectrum import RECORD, SCALE_FACTOR, read_at2_record
-from spectrum import response_spectrum as calculate_response_spectra
+from spectrum import RECORD, SCALE_FACTOR, read_at2_record, response_spectrum
 
 
 OUTPUT = Path(__file__).with_name("combined_spectrum.png")
@@ -39,16 +38,6 @@ def make_periods(max_period=MAX_PERIOD, period_step=PERIOD_STEP, extra_periods=(
     return np.unique(periods[(periods >= 0) & (periods <= max_period)])
 
 
-def response_spectrum(acceleration, dt, periods, damping=DAMPING):
-    """复用已验证的单自由度求解器，返回 PSA，单位与输入加速度一致。
-
-    PSA = (2*pi/T)**2 * max(abs(u))；T=0 时取 PGA。
-    求解器包含时间子步和记录结束后的自由振动。
-    """
-    _, psa = calculate_response_spectra(acceleration, dt, periods, damping)
-    return psa
-
-
 def plot_combined_spectrum(
     record: str | Path = RECORD,
     output: str | Path = OUTPUT,
@@ -63,7 +52,7 @@ def plot_combined_spectrum(
         raise ValueError("放大系数必须为有限正数。")
     periods = make_periods(max_period, period_step)
     acceleration, dt = read_at2_record(record)
-    psa = response_spectrum(acceleration * scale_factor, dt, periods, damping)
+    _, psa = response_spectrum(acceleration * scale_factor, dt, periods, damping)
     design = code_spec.design_response_spectrum(
         periods, Tg=code_spec.T_G, zeta=damping, alpha_max=code_spec.ALPHA_MAX,
     )

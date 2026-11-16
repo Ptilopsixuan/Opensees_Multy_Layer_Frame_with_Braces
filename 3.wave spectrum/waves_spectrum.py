@@ -13,8 +13,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 import code_spectrum as code_spec
-from combine_spectrum import make_periods, response_spectrum
-from spectrum import read_at2_record
+from combine_spectrum import make_periods
+from spectrum import read_at2_record, response_spectrum
 from peer_records import load_suite
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,7 +56,8 @@ def plot_all_spectra(
     for index, record in enumerate(records, 1):
         acceleration, dt = read_at2_record(record["actual_path"])
         factor = record["scale_factor"]
-        spectra.append(response_spectrum(acceleration * factor, dt, periods, damping))
+        _, psa = response_spectrum(acceleration * factor, dt, periods, damping)
+        spectra.append(psa)
         print(f"{index}/{len(records)}  {record['file']}  SF={factor:g}", flush=True)
 
     # 2. 相同周期网格可直接取算术平均，无须插值。
