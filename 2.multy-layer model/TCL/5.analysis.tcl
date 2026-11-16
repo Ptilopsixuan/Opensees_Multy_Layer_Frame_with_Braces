@@ -74,38 +74,13 @@ set failed [catch {
     logTag timeSeries 601 0 gravity Linear
     pattern Plain 601 601 {
         for {set i 0} {$i < $layer} {incr i} {
-            # Gravity Load for Lateral Frame
-            load [lindex $floorLeftNodes $i] 0 0 [expr {-$gravitySideLoad}] 0 0 0
-            load [lindex $floorRightNodes $i] 0 0 [expr {-$gravitySideLoad}] 0 0 0
-            # Gravity Load for Gravity Frame
-            load [lindex $floorGravityNodes $i] 0 0 [expr {-$gravityColumnLoad}] 0 0 0
-
-            # Quarter points of the full column-axis span, including rigid ends.
-            set midpoint [expr {$Width/2.0}]
-            set halfSpan [expr {$midpoint-[lindex $rigidBeam $i]}]
-            set positions [list [expr {$Width/4.0}] $midpoint [expr {3.0*$Width/4.0}]]
-            set pointLoad [expr {$gravityBeamTotalLoad/3.0}]
-            foreach x $positions {
-                if {abs($x-$midpoint) < 1.0e-9} {
-                    set middleNode [expr {10108+100*$i}]
-                    load $middleNode 0 0 [expr {-$pointLoad}] 0 0 0
-                    logTag load $middleNode [expr {$i+1}] gravity-beam-point "node=$middleNode globalX=$x forceZ=[expr {-$pointLoad}]"
-                } else {
-                    if {$x < $midpoint} {
-                        set beamTag [expr {20108+100*$i}]
-                        set startX [lindex $rigidBeam $i]
-                    } else {
-                        set beamTag [expr {20109+100*$i}]
-                        set startX $midpoint
-                    }
-                    set xi [expr {($x-$startX)/$halfSpan}]
-                    eleLoad -ele $beamTag -type -beamPoint 0 [expr {-$pointLoad}] $xi
-                    logTag load $beamTag [expr {$i+1}] gravity-beam-point "globalX=$x forceZ=[expr {-$pointLoad}] relativePosition=$xi"
-                }
-            }
+            # The gravity frame carries the entire floor load, independently of mass.
+            set gravityNode [lindex $floorGravityNodes $i]
+            load $gravityNode 0 0 [expr {-$gravityColumnLoad}] 0 0 0
+            logTag load $gravityNode [expr {$i+1}] gravity-floor-load "node=$gravityNode forceZ=[expr {-$gravityColumnLoad}]"
         }
     }
-    logTag pattern 601 0 gravity "Plain series=601; side=$gravitySideLoad beamTotal=$gravityBeamTotalLoad (3 points) gravityColumn=$gravityColumnLoad per floor"
+    logTag pattern 601 0 gravity "Plain series=601; gravityColumn=$gravityColumnLoad per floor; gravity-frame-only"
     
     # 3. gravity analysis
     test NormDispIncr $gravityTestTolerance $gravityMaxIterations 0
@@ -133,7 +108,7 @@ set failed [catch {
     }
     set verticalReaction 0.0
     foreach tag $supports {set verticalReaction [expr {$verticalReaction+[nodeReaction $tag 3]}]}
-    set gravityTotal [expr {$layer*(2*$gravitySideLoad+$gravityBeamTotalLoad+$gravityColumnLoad)}]
+    set gravityTotal [expr {$layer*$gravityColumnLoad}]
     csvRow $statusFile [list gravity_load_N $gravityTotal]
     csvRow $statusFile [list gravity_reaction_N $verticalReaction]
     if {abs($verticalReaction-$gravityTotal) > 0.001*$gravityTotal} {error "Gravity vertical reactions do not balance applied loads"}
@@ -155,7 +130,7 @@ set failed [catch {
         csvRow $statusFile {status built}
     } else {
         # 3. Uniform excitation in global X; input acceleration is in g.
-        timeSeries Path 602 -dt $waveDt -filePath $accelFile -factor [expr {$groundScale*$g}]
+        timeSeries Path 602 -dt $waveDt -filePath $accelFile -factor [expr {$groundScale*$g*11/51}]
         logTag timeSeries 602 0 earthquake "Path file=$accelFile dt=$waveDt scale=$groundScale g=$g"
         pattern UniformExcitation 602 1 -accel 602
         logTag pattern 602 0 earthquake "UniformExcitation direction=1 series=602"

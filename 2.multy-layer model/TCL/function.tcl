@@ -294,7 +294,6 @@ proc validateParameters {{includeGroundMotion 0}} {
         set p [lindex $rigidBrace $i]
         set q [lindex $rigidBeam $i]
         if {$p <= 0 || 2*$p >= hypot($h,$Width) || $q <= 0 || 2*$q >= $Width} {error "Invalid beam/brace rigid length at story [expr {$i+1}]"}
-        if {$q >= $Width/4.0} {error "Beam quarter-point gravity loads must lie inside the flexible spans at story [expr {$i+1}]"}
     }
     foreach name {columnShapes beamShapes gravityColumnShapes gravityBeamShapes} {
         upvar #0 $name shapes

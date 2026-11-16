@@ -235,7 +235,6 @@ def main(settings: SuiteSettings, argv=None):
 
             if pending:
                 state.set_phase('solving')
-                pending.sort(key=lambda c: c.brace != 'bflp')
                 for case, result in run_solvers(pending, options.jobs, on_change).items():
                     try:
                         finish_case(case, result)

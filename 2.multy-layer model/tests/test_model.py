@@ -1,4 +1,4 @@
-"""模型关键检查：实际调幅、参数覆盖、复用条件和五类支撑安装。"""
+"""模型关键检查：质量与重力分配、实际调幅、参数覆盖和五类支撑安装。"""
 from __future__ import annotations
 
 import csv
@@ -20,6 +20,25 @@ from toolkit.runner.config import RunDefaults, parse_arguments
 
 BRACES = ("brb", "csc", "tsc", "lpsc", "bflp")
 RUNNER = MODEL_DIR / "PY" / "toolkit" / "runner" / "advanced.py"
+
+# Inspect the actual OpenSees domain after gravity equilibrium, before excitation.
+GRAVITY_DOMAIN_AUDIT = r"""
+rename writePeriods writePeriodsWithoutAudit
+proc writePeriods {path eigenvalues} {
+    writePeriodsWithoutAudit $path $eigenvalues
+    if {[file tail $path] ne "periods.csv"} {return}
+    set channel [open [file join [file dirname $path] gravity_domain.csv] w]
+    csvRow $channel {node mass_1 mass_2 mass_3 mass_4 mass_5 mass_6 load_z_N}
+    foreach tag [getNodeTags] {
+        set masses {}
+        for {set dof 1} {$dof <= 6} {incr dof} {
+            lappend masses [nodeMass $tag $dof]
+        }
+        csvRow $channel [list $tag {*}$masses [nodeUnbalance $tag 3]]
+    }
+    close $channel
+}
+"""
 
 
 def read_rows(path):
@@ -154,7 +173,9 @@ class BraceInstallationTest(unittest.TestCase):
         return {brace: output / brace / self.wave.stem for brace in BRACES}
 
     def test_all_braces_install_without_force_and_respond_to_excitation(self):
-        cases = self.run_model("after_gravity", build_only=False)
+        parameters = self.directory / "gravity_audit.tcl"
+        parameters.write_text(GRAVITY_DOMAIN_AUDIT, encoding="utf-8")
+        cases = self.run_model("after_gravity", "--parameters", str(parameters), build_only=False)
         initial_periods = []
         for brace, case in cases.items():
             with self.subTest(brace=brace):
@@ -166,6 +187,22 @@ class BraceInstallationTest(unittest.TestCase):
                 self.assertLessEqual(float(status["installation_max_brace_deformation_mm"]), 1e-6)
                 self.assertAlmostEqual(float(status["gravity_reaction_N"]) /
                                        float(status["gravity_load_N"]), 1.0, places=6)
+                self.assertAlmostEqual(float(status["gravity_load_N"]), 22969440.0)
+                gravity_nodes = {row["gravity_node"] for row in read_rows(case / "floors.csv")}
+                domain = read_rows(case / "gravity_domain.csv")
+                self.assertEqual(len(gravity_nodes), 9)
+                self.assertTrue(gravity_nodes <= {row["node"] for row in domain})
+                for row in domain:
+                    on_gravity_frame = row["node"] in gravity_nodes
+                    expected = [260, 0, 260, 0, 0, 0] if on_gravity_frame else [0] * 6
+                    np.testing.assert_allclose([float(row[f"mass_{dof}"]) for dof in range(1, 7)],
+                                               expected, atol=1e-10, rtol=0,
+                                               err_msg=f"node {row['node']}")
+                    self.assertAlmostEqual(float(row["load_z_N"]),
+                                           -2552160.0 if on_gravity_frame else 0.0)
+                    self.assertAlmostEqual(float(row["mass_1"]) *
+                                           float(status["gravity_acceleration_mm_s2"]),
+                                           -float(row["load_z_N"]))
                 self.assertAlmostEqual(float(status["reached_time_s"]), 0.03)
                 forces = np.loadtxt(case / "brace_force.out")[:, 1:]
                 np.testing.assert_allclose(forces[0], 0.0, atol=1.0)
@@ -183,15 +220,28 @@ class BraceInstallationTest(unittest.TestCase):
         np.testing.assert_allclose(initial_periods, initial_periods[0], rtol=1e-7)
         self.assertEqual(len(read_rows(cases["tsc"] / "tsc_material_info.csv")), 9)
 
+    def test_mass_and_gravity_can_be_overridden_independently(self):
+        for mass, load, g in ((310.0, 2552160.0, 9816.0), (260.0, 2700000.0, 10000.0)):
+            with self.subTest(mass=mass, load=load, g=g):
+                parameters = self.directory / "independent_mass_gravity.tcl"
+                parameters.write_text(GRAVITY_DOMAIN_AUDIT +
+                                      f"\nset m {mass}\nset gravityColumnLoad {load}\nset g {g}\n",
+                                      encoding="utf-8")
+                case = self.run_model(f"independent_{mass}_{load}", "--braces", "brb",
+                                      "--parameters", str(parameters))["brb"]
+                domain = read_rows(case / "gravity_domain.csv")
+                self.assertAlmostEqual(sum(float(row["mass_1"]) for row in domain), 9 * mass)
+                self.assertAlmostEqual(sum(float(row["mass_3"]) for row in domain), 9 * mass)
+                self.assertAlmostEqual(sum(float(row["load_z_N"]) for row in domain), -9 * load)
+                status = {row["key"]: row["value"] for row in read_rows(case / "status.csv")}
+                self.assertAlmostEqual(float(status["gravity_reaction_N"]), 9 * load, places=3)
 
     def test_common_switch_installs_all_braces_before_gravity(self):
         parameters = self.directory / "before_gravity.tcl"
-        # Small nonzero gravity loads isolate the stage switch from BFLP's
-        # existing loss of stability during full-gravity one-stage loading.
+        # Verify the alternate installation stage with a small nonzero load,
+        # independently of the default full-load construction sequence.
         parameters.write_text("set braceInstallAfterGravity 0\n"
-                              "set gravitySideLoad 2660.0\n"
-                              "set gravityBeamTotalLoad 900.0\n"
-                              "set gravityColumnLoad 27890.0\n", encoding="utf-8")
+                              "set gravityColumnLoad 25521.6\n", encoding="utf-8")
         for brace, case in self.run_model("before_gravity", "--parameters", str(parameters)).items():
             with self.subTest(brace=brace):
                 status = {row["key"]: row["value"] for row in read_rows(case / "status.csv")}

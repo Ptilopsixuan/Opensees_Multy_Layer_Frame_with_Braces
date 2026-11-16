@@ -94,13 +94,12 @@ set integrationPoints 5
 # ======================================================================
 # =============================== Gravity ==============================
 # ======================================================================
-# Mass
-set m 130.0
-# Load
-set gravitySideLoad 266000.0
-set gravityColumnLoad 2789000.0
-# Three equal point loads at Width/4, Width/2 and 3*Width/4, computed in 5.analysis.tcl.
-set gravityBeamTotalLoad 90000.0
+# Total floor mass in each of UX and UZ, concentrated at the gravity-column node (tonne).
+# Combines the former two 130-tonne nodal masses.
+set m 260.0
+# Total downward load per floor at the same gravity-column node (N).
+# Default matches 260 tonne at g=9816 mm/s^2; mass and load remain independent inputs.
+set gravityColumnLoad 2552160.0
 # Pinching4 envelope: {M1 theta1 M2 theta2 M3 theta3 M4 theta4}.
 set roofSpringEnvelope {3800000 0.0042 7500000 0.05 7500000 0.097 750000 0.1067}
 set gravitySpringEnvelope {5500000 0.0042 11000000 0.05 11000000 0.1 1100000 0.11}
@@ -110,7 +109,7 @@ set gravityBaseRotationFixed 0
 # 1: install all brace cores stress-free after frame gravity equilibrium. Brace-end rigid arms remain attached during gravity;
 # 0: keeps one-stage construction. Default to a fresh brace reference at the gravity-deformed frame geometry.
 # Frame gravity forces/displacements remain; internal disc-spring preload is retained.
-set braceInstallAfterGravity 1
+set braceInstallAfterGravity 0
 
 # ======================================================================
 # ================================ Brace ===============================

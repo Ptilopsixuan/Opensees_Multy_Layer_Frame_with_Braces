@@ -41,7 +41,6 @@ def _prepare_cases(plan: RunPlan, state: RunState) -> tuple[list, dict]:
                     state.rows[str(directory)].update(status="failed", message=str(exc))
                     state.save()
                     print(f"FAILED preparing {brace} / {wave.stem}: {exc}", file=sys.stderr, flush=True)
-    pending.sort(key=lambda case: case.brace != "bflp")
     return pending, completed
 
 

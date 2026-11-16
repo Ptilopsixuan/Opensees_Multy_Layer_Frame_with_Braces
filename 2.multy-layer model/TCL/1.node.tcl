@@ -77,12 +77,6 @@ for {set i 0} {$i < $layer} {incr i} {
     set left [lindex $floorLeftNodes $i]
     set right [lindex $floorRightNodes $i]
 
-    # Mass
-    mass $left $m 0 $m 0 0 0
-    mass $right $m 0 $m 0 0 0
-    logTag mass $left $story lateral-mass "$m 0 $m 0 0 0"
-    logTag mass $right $story lateral-mass "$m 0 $m 0 0 0"
-
     # Lateral restraint at the beam midpoint.
     fix [expr {$n + 8}] 0 1 0 0 0 0
     logTag fix [expr {$n + 8}] $story beam-middle "0 1 0 0 0 0"
@@ -103,6 +97,9 @@ for {set i 0} {$i < $layer} {incr i} {
     set story [expr {$i + 1}]
     set n [expr {10000 + 100 * $story}]
     set gravity [lindex $floorGravityNodes $i]
+    # Concentrate the entire floor mass on the common retained gravity-column node.
+    mass $gravity $m 0 $m 0 0 0
+    logTag mass $gravity $story gravity-mass "$m 0 $m 0 0 0"
     fix $gravity 0 1 0 1 0 1
     fix [expr {$n + 51}] 0 1 1 1 0 1
     fix [expr {$n + 54}] 0 1 1 1 0 1

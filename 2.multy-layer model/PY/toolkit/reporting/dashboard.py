@@ -1,10 +1,13 @@
 """Offline HTML reports: figures and readable response tables, no CSV browsing needed."""
 from __future__ import annotations
 
+import csv
 import html
 import json
+import math
 import os
 from pathlib import Path
+import re
 
 HERE = Path(__file__).resolve().parent
 
@@ -51,6 +54,48 @@ def write_catalog(model: Path):
     (model / '查看结果.html').write_text(content, encoding='utf-8')
 
 
+def _progress_pga(outcome):
+    """Return scaled PGA in gal, using the case's saved acceleration units."""
+    directory = Path(outcome['case_directory'])
+    try:
+        inputs = json.loads((directory / 'input.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        inputs = {}
+    try:
+        with (directory / 'status.csv').open(encoding='utf-8-sig', newline='') as stream:
+            status = {row['key']: row['value'] for row in csv.DictReader(stream)}
+    except (OSError, ValueError, KeyError):
+        status = {}
+    pga = status.get('pga_gal', inputs.get('pga_gal'))
+    if pga is None:
+        gravity = status.get('gravity_acceleration_mm_s2', inputs.get('gravity_acceleration_mm_s2'))
+        if gravity is None:
+            # Prepared cases have no solver metadata yet. Read their saved numeric g;
+            # Tcl expressions are left unresolved until solver metadata is available.
+            for name in ('parameters_used.tcl', 'parameter_overrides.tcl'):
+                try:
+                    parameters = (directory / name).read_text(encoding='utf-8-sig')
+                except OSError:
+                    continue
+                for match in re.finditer(r'^\s*set\s+g\s+(.+)', parameters, re.M):
+                    try:
+                        gravity = float(match[1].split(';', 1)[0].split('#', 1)[0].strip())
+                    except ValueError:
+                        gravity = None
+        try:
+            gravity = float(gravity)
+            if not math.isfinite(gravity) or gravity <= 0:
+                return '—'
+            pga = float(status.get('pga_g', inputs.get('pga_g'))) * gravity / 10.0
+        except (TypeError, ValueError):
+            return '—'
+    try:
+        value = float(pga)
+        return f'{value:.3f}' if math.isfinite(value) and value >= 0 else '—'
+    except (TypeError, ValueError):
+        return '—'
+
+
 def write_progress(output, context, state):
     labels = {'preparing': '核对输入与已有结果', 'solving': '正在计算', 'reporting': '正在整理图形报告',
               'interrupted': '计算已停止', 'failed': '流程停止'}
@@ -58,7 +103,7 @@ def write_progress(output, context, state):
     refresh = '<meta http-equiv="refresh" content="12">' if active else ''
     complete = sum(row['status'] == 'completed' for row in state.outcomes)
     stopped = sum(row['status'] == 'failed' for row in state.outcomes)
-    rows = ''.join(f'<tr><td>{format(r["target_pga_gal"], "g") + " gal" if r["target_pga_gal"] is not None else "PEER 系数"}</td><td>{html.escape(r["wave"])}</td>'
+    rows = ''.join(f'<tr><td>{format(r["target_pga_gal"], "g") + " gal" if r["target_pga_gal"] is not None else "PEER 系数"}</td><td>{html.escape(r["wave"])}</td><td>{_progress_pga(r)}</td>'
                    f'<td>{r["brace"].upper()}</td><td>{html.escape({"completed":"完成","failed":"停止","queued":"等待","running":"计算中","solved":"待整理","retrying":"重试中","interrupted":"已停止"}.get(r["status"], r["status"]))}</td>'
                    f'<td>{html.escape(r["message"])}</td></tr>' for r in state.outcomes)
     content = f'''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{refresh}
@@ -66,6 +111,6 @@ def write_progress(output, context, state):
     <main><div class="eyebrow">九层框架 · 计算进度</div><h1>{html.escape(context['title'])}</h1>
     <p class="subtitle">{labels.get(state.phase, state.phase)}。{('本页每 12 秒刷新，图形报告准备好后会自动显示。' if active else '')}</p>
     <div class="stats"><div><b>{len(state.rows)}</b>计划工况</div><div><b>{complete}</b>完整完成</div><div><b>{stopped}</b>停止 / 缺失</div></div>
-    <p>{html.escape(state.error)}</p><section><h2>工况状态</h2><div class="table-wrap"><table><thead><tr><th>强度</th><th>地震波</th><th>支撑</th><th>状态</th><th>说明</th></tr></thead><tbody>{rows}</tbody></table></div></section>
+    <p>{html.escape(state.error)}</p><section><h2>工况状态</h2><div class="table-wrap"><table><thead><tr><th>强度</th><th>地震波</th><th>PGA（gal）</th><th>支撑</th><th>状态</th><th>说明</th></tr></thead><tbody>{rows}</tbody></table></div></section>
     <p class="muted">模型保留 10% 层间位移角停止限制。输入一致的停止工况默认复用；重新尝试需要 --retry-stopped。</p></main></html>'''
     (output / '查看结果.html').write_text(content, encoding='utf-8')
