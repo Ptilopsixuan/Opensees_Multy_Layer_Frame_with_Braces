@@ -95,6 +95,7 @@ set integrationPoints 5
 # =============================== Gravity ==============================
 # ======================================================================
 # Mass at EACH lateral-frame floor node in UX and UZ (tonne); total floor mass is 2*m.
+# All nine floors, including the roof, use the reference total mass of 260 tonne.
 set m 130.0
 # Restore the reference loading layout and magnitudes; loads are independent of mass.
 set gravitySideLoad 266000.0

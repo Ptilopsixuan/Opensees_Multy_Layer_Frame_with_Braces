@@ -131,13 +131,13 @@ python "2.multy-layer model/PY/plot_wave_time_history.py" --wave-dir "D:/motions
 
 BFLP 采用原来的 ElasticPPGap、Ratchet、ReinforcingSteel 和碟簧材料串并联装配，每根物理支撑只创建一个 truss，每层两根交叉支撑，共 18 个 truss。多层模型只保留此串并联材料实现，状态记录中的 `bflp_formulation` 固定为 `series`。ElasticPPGap 罚刚度系数和弹性正则化分母恢复为历史原值 `10000`。五类支撑统一由 `braceInstallAfterGravity` 控制安装阶段：当前值 `0`，所有支撑均在重力加载前安装；设为 `1` 时，先由框架承担重力，再安装支撑核心。实际阶段写入各算例状态和对比清单。
 
-本分支恢复原质量、重力布置后尚未执行建模、重力、模态或时程计算。重力后安装测试显式设置 `braceInstallAfterGravity=1`；重力前安装开关的回归测试采用本分支重力的 1%，此次均未运行。
+本次质量、重力布置合并未执行 OpenSees 建模、重力、模态或时程计算。重力后安装测试显式设置 `braceInstallAfterGravity=1`；重力前安装开关的回归测试采用默认重力的 1%，此次均未运行。
 
 TSC 与单层模型采用相同的旗形与断裂组合：先用 `SelfCentering - ElasticPP` 构造等效预应力机构，仅对该机构施加 `MinMax`，再加回独立摩擦支路。因此断裂前为整体自复位旗形，断裂后保留摩擦承载。内部编号依次为 `M+1 SelfCentering`、`M+2 ElasticPP`、`M+3 Parallel`、`M+4 MinMax`，最终材料号仍为 `M = 支撑单元号 × 100`。
 
 多层模型按各层实际安装净长计算 TSC 参数，沿用 `min(1, requestedBeta)` 处理。此前参数组合下首层所需 `beta` 曾约为 `1.00059`，限幅到 1 后分支间距比目标 `2 Ffri` 小约 `0.0594%`；修改支撑参数后，应以本次生成的 `tsc_material_info.csv` 为准。`writeTscMaterialInfo` 仅将各层参数、所需及实际 `beta`、分支间距和断裂应变写入该文件，不参与本构计算。编号及材料完整命令同时记录在 `numbering.csv`。
 
-本分支 `codex/original-load-layout` 恢复原加载模式：每层抗侧框架左右楼层节点在 UX、UZ 方向各放置 `m=130 t`，每层每个上述方向合计 260 t，重力柱节点不赋质量。左右抗侧柱各承受 `gravitySideLoad=266000 N`，重力柱承受 `gravityColumnLoad=2789000 N`；抗侧梁的 `gravityBeamTotalLoad=90000 N` 平分为三个 30000 N 集中力，位置沿用现有模型的全跨 `Width/4`、`Width/2`、`3*Width/4`。跨中用节点力，另两点换算到柔性梁单元内部施加。每层总重力 3411000 N，九层总重力 30699000 N；各参数独立设置。该总重力与 `main` 当前版本的每层 2552160 N 不同，详见 [两分支加载对照](load-layout-comparison.md)。
+当前模型恢复参考文件原始的质量与重力布置：九层含屋面的抗侧框架左右梁柱节点在 UX、UZ 方向各放置 `m=130 t`，每层每个上述方向合计 260 t，重力框架节点不赋质量。左右抗侧梁柱节点各承受 `gravitySideLoad=266000 N`，重力框架梁柱节点承受 `gravityColumnLoad=2789000 N`；抗侧梁的 `gravityBeamTotalLoad=90000 N` 平分为三个 30000 N 集中力，位置为全跨 `Width/4`、`Width/2`、`3*Width/4`。跨中用节点力，另两点换算到柔性梁单元内部施加。每层总重力 3411000 N，九层每个上述方向的总质量为 2340 t，总重力为 30699000 N；质量与各处荷载独立设置，不自动按质量换算重力。参数覆盖文件中的 `m` 表示每侧节点质量，整层质量为 `2*m`，详见 [质量与重力加载布置](load-layout-comparison.md)。
 
 BFLP 求解策略直接保存在 `function.tcl`，点击 Run 与命令行均会启用，无需额外参数覆盖文件。首次按 Bisection 线搜索、Secant 线搜索、KrylovNewton（maxDim=8）、Broyden（8）、默认线搜索、Newton 的顺序尝试；后续优先使用上一步成功的算法，再依次尝试其他算法。每种算法最多 500 次全局迭代，所有策略失败后将时间步二分；连续 8 步无警告、无失败则逐级恢复步长。材料警告会缩小下一步，单纯警告缩步下限为基础步长的 1/16，真实不收敛仍受 `minAnalysisDt`、`maxSubdivisions` 控制。位移增量容差保持 `1e-7`，层间位移角终止阈值保持 10%。`adaptive_steps.csv` 记录重试和缩步，`status.csv` 另记录各算法接受步数及材料警告数。
 
