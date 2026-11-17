@@ -125,15 +125,15 @@ python "2.multy-layer model/PY/plot_wave_time_history.py" --wave-dir "D:/motions
 
 ### 支撑构造、安装阶段与求解策略
 
-BFLP 采用原来的 ElasticPPGap、Ratchet、ReinforcingSteel 和碟簧材料串并联装配，每根物理支撑只创建一个 truss，每层两根交叉支撑，共 18 个 truss。多层模型只保留此串并联材料实现，状态记录中的 `bflp_formulation` 固定为 `series`。ElasticPPGap 罚刚度系数和弹性正则化分母恢复为历史原值 `10000`。五类支撑统一由 `braceInstallAfterGravity` 控制安装阶段：默认 `1`，先由框架承担重力，再安装支撑核心；设为 `0` 时，所有支撑均在重力加载前安装。实际阶段写入各算例状态和对比清单。
+BFLP 采用原来的 ElasticPPGap、Ratchet、ReinforcingSteel 和碟簧材料串并联装配，每根物理支撑只创建一个 truss，每层两根交叉支撑，共 18 个 truss。多层模型只保留此串并联材料实现，状态记录中的 `bflp_formulation` 固定为 `series`。ElasticPPGap 罚刚度系数和弹性正则化分母恢复为历史原值 `10000`。五类支撑统一由 `braceInstallAfterGravity` 控制安装阶段：当前值 `0`，所有支撑均在重力加载前安装；设为 `1` 时，先由框架承担重力，再安装支撑核心。实际阶段写入各算例状态和对比清单。
 
-默认重力后安装流程通过五类模型的完整重力平衡、模态及短时程检查；重力前安装开关的回归测试采用默认重力的 1%。
+本次质量、重力布置合并未执行 OpenSees 建模、重力、模态或时程计算。重力后安装测试显式设置 `braceInstallAfterGravity=1`；重力前安装开关的回归测试采用默认重力的 1%，此次均未运行。
 
 TSC 与单层模型采用相同的旗形与断裂组合：先用 `SelfCentering - ElasticPP` 构造等效预应力机构，仅对该机构施加 `MinMax`，再加回独立摩擦支路。因此断裂前为整体自复位旗形，断裂后保留摩擦承载。内部编号依次为 `M+1 SelfCentering`、`M+2 ElasticPP`、`M+3 Parallel`、`M+4 MinMax`，最终材料号仍为 `M = 支撑单元号 × 100`。
 
 多层模型按各层实际安装净长计算 TSC 参数，沿用 `min(1, requestedBeta)` 处理。此前参数组合下首层所需 `beta` 曾约为 `1.00059`，限幅到 1 后分支间距比目标 `2 Ffri` 小约 `0.0594%`；修改支撑参数后，应以本次生成的 `tsc_material_info.csv` 为准。`writeTscMaterialInfo` 仅将各层参数、所需及实际 `beta`、分支间距和断裂应变写入该文件，不参与本构计算。编号及材料完整命令同时记录在 `numbering.csv`。
 
-每层全部质量和重力均集中在重力柱楼层节点 `10xx50`（第 1～9 层为 `10150`～`10950`）。九层含屋面统一采用 `m=292.55 t`，表示整层在 UX、UZ 方向各自的质量；按默认 `g=9816 mm/s²`，整层向下重力独立填写为 `gravityColumnLoad=2871670.8 N`（2871.6708 kN），使默认质量与重力对应一致。该质量由四分之一建筑的楼面面积及 `D+0.5L` 核算后取两位小数，屋面按用户要求采用相同数值。抗侧框架节点不赋质量，抗侧柱、梁不直接施加重力。九层每个上述方向的总质量为 2632.95 t，总重力为 25845037.2 N；质量与重力仍作为独立参数指定，不自动联动。参数覆盖文件中的 `m` 表示整层质量，重力仅设置 `gravityColumnLoad`，原 `gravitySideLoad`、`gravityBeamTotalLoad` 已移除。
+当前模型恢复参考文件原始的质量与重力布置：九层含屋面的抗侧框架左右梁柱节点在 UX、UZ 方向各放置 `m=130 t`，每层每个上述方向合计 260 t，重力框架节点不赋质量。左右抗侧梁柱节点各承受 `gravitySideLoad=266000 N`，重力框架梁柱节点承受 `gravityColumnLoad=2789000 N`；抗侧梁的 `gravityBeamTotalLoad=90000 N` 平分为三个 30000 N 集中力，位置为全跨 `Width/4`、`Width/2`、`3*Width/4`。跨中用节点力，另两点换算到柔性梁单元内部施加。每层总重力 3411000 N，九层每个上述方向的总质量为 2340 t，总重力为 30699000 N；质量与各处荷载独立设置，不自动按质量换算重力。参数覆盖文件中的 `m` 表示每侧节点质量，整层质量为 `2*m`，详见 [质量与重力加载布置](load-layout-comparison.md)。
 
 BFLP 求解策略直接保存在 `function.tcl`，点击 Run 与命令行均会启用，无需额外参数覆盖文件。首次按 Bisection 线搜索、Secant 线搜索、KrylovNewton（maxDim=8）、Broyden（8）、默认线搜索、Newton 的顺序尝试；后续优先使用上一步成功的算法，再依次尝试其他算法。每种算法最多 500 次全局迭代，所有策略失败后将时间步二分；连续 8 步无警告、无失败则逐级恢复步长。材料警告会缩小下一步，单纯警告缩步下限为基础步长的 1/16，真实不收敛仍受 `minAnalysisDt`、`maxSubdivisions` 控制。位移增量容差保持 `1e-7`，层间位移角终止阈值保持 10%。`adaptive_steps.csv` 记录重试和缩步，`status.csv` 另记录各算法接受步数及材料警告数。
 
