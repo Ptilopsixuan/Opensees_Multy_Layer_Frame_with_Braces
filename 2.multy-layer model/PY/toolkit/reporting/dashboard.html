@@ -5,7 +5,7 @@
   <header><div class="eyebrow">九层框架 · 地震响应</div><h1>@@TITLE@@</h1><p id="description" class="subtitle"></p></header>
   <div class="stats" id="stats"></div>
   <div id="notice" class="notice" hidden></div>
-  <nav><a href="#overview">响应总览</a><a href="#cases">各工况结果</a><a href="#gallery" data-category="支撑滞回">支撑图像</a><a href="#gallery" data-category="结构响应">结构响应</a><a href="#gallery" data-category="输入与模型">输入与模型</a></nav>
+  <nav><a href="#overview">响应总览</a><a href="#gallery" data-category="统计对比">中位值 / 84%包络</a><a href="#cases">各工况结果</a><a href="#gallery" data-category="支撑滞回">支撑图像</a><a href="#gallery" data-category="结构响应">结构响应</a><a href="#gallery" data-category="输入与模型">输入与模型</a></nav>
   <section id="overview"><div class="section-heading"><div><span class="eyebrow">01 / OVERVIEW</span><h2>先看整体响应</h2></div><span id="mean-note" class="muted"></span></div><div id="overview-image" class="overview-image"></div><div id="mean-cards" class="mean-cards"></div></section>
   <section id="cases"><div class="section-heading"><div><span class="eyebrow">02 / CASES</span><h2>各工况关键结果</h2></div><span class="muted">点击表头可排序；点击工况行查看对应图像</span></div>
     <div class="filters"><label>强度<select id="level-filter"></select></label><label>地震波<select id="wave-filter"></select></label><label>支撑<select id="brace-filter"></select></label><label>状态<select id="status-filter"><option value="all">全部状态</option><option value="completed">完整完成</option><option value="stopped">停止 / 缺失</option></select></label><button id="reset" class="secondary">重置筛选</button></div>
@@ -16,6 +16,7 @@
     <details id="diagnostics"><summary>停止原因与材料警告</summary><div id="diagnostic-list"></div></details>
   </section>
   <section id="gallery"><div class="section-heading"><div><span class="eyebrow">03 / FIGURES</span><h2>按需要查看图像</h2></div><span class="muted">点击图像放大，Esc 关闭</span></div>
+    <p id="statistics-note" class="muted"></p><p id="data-downloads"></p>
     <div class="tabs" id="tabs"></div><p id="image-count" class="muted"></p><div id="image-grid" class="image-grid"></div><div id="no-images" class="empty" hidden>当前筛选没有对应图像。可以重置筛选或切换图像类型。</div>
   </section>
   <footer><p>图像也按“结构响应、支撑滞回、输入与模型”分文件夹保存，便于直接复制使用。原始数值与求解日志集中保存在 data/，日常查看本页即可。</p><p>支撑颜色：<span class="brb">BRB</span> · <span class="csc">CSC</span> · <span class="tsc">TSC</span> · <span class="lpsc">LPSC</span> · <span class="bflp">BFLP</span>。模型使用 10% 层间位移角停止限制，触发限制的结果按未完成处理。</p></footer>

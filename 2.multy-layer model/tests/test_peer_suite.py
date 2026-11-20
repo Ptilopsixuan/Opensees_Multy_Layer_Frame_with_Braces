@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -36,6 +37,26 @@ def fixture(root):
 
 
 class PeerSuiteTest(unittest.TestCase):
+    def test_peer_entry_forwards_options_and_supports_saved_statistics(self):
+        peer_entry = PY.parents[1] / '4.peer'
+        with patch.object(sys, 'path', [str(peer_entry), *sys.path]):
+            import run_peer_model
+        with patch('toolkit.runner.suites.main', return_value=0) as suite, \
+                patch.object(run_peer_model, 'read_h1_waves', return_value=[object()]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(run_peer_model.main(['--report-only', '--jobs', '2']), 0)
+        settings, arguments = suite.call_args.args
+        self.assertIsNotNone(settings.peer_csv)
+        self.assertIn('--report-only', arguments)
+        self.assertEqual(arguments[-2:], ['--jobs', '2'])
+        with patch('toolkit.reporting.statistics.refresh_statistics', return_value=0) as refresh, \
+                patch.object(run_peer_model, 'read_h1_waves') as read, \
+                patch('toolkit.runner.suites.main') as suite:
+            self.assertEqual(run_peer_model.main(['--statistics-only', '--output', 'saved']), 0)
+        refresh.assert_called_once_with(Path('saved'))
+        read.assert_not_called()
+        suite.assert_not_called()
+
     def test_final_coefficients_and_exact_h1_survive_case_preparation(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

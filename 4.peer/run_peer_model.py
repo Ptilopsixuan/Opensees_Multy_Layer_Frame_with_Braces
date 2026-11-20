@@ -2,9 +2,12 @@
 
 使用前先检查下面的参数。只有直接运行本文件才会启动模型。
 原始 AT2 和 Scale Factor 分别传给模型，系数由模型施加一次。
+分析结束自动生成中位数总览、五类支撑的所有记录/中位值/84%包络图和周期文件。
+只给已有结果补这六张图及周期文件：python run_peer_model.py --statistics-only。
 """
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 import sys
 
@@ -23,7 +26,7 @@ OPEN_REPORT = False
 # ==========================================
 
 
-def main() -> int:
+def main(argv=None) -> int:
     if not (MODEL_PY / "toolkit" / "runner" / "suites.py").is_file():
         raise FileNotFoundError(f"找不到多层框架模型入口：{MODEL_PY}")
     sys.path.insert(0, str(MODEL_PY))
@@ -31,6 +34,15 @@ def main() -> int:
     from toolkit.runner.suites import SuiteSettings, main as run_suite  # type: ignore
 
     configure_console()
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument('--statistics-only', action='store_true')
+    parser.add_argument('--output', type=Path, default=OUTPUT)
+    options, remaining = parser.parse_known_args(argv)
+    if options.statistics_only:
+        if remaining:
+            parser.error('--statistics-only 只接受 --output，不启动结构分析')
+        from toolkit.reporting.statistics import refresh_statistics
+        return refresh_statistics(options.output)
     # 先由第一个文件读取并核对 H1、采样信息和最终放大系数。
     records = read_h1_waves(SEARCH_RESULTS, WAVE_DIR)
     print(f"已核对 {len(records)} 条 H1；计划 {len(records) * len(BRACES)} 个结构工况。")
@@ -44,10 +56,11 @@ def main() -> int:
         "--analysis-dt", str(ANALYSIS_DT),
         "--free-time", str(FREE_TIME),
         "--opensees", str(OPENSEES),
-        "--output", str(OUTPUT),
+        "--output", str(options.output),
     ]
     if PARAMETERS is not None:
         arguments += ["--parameters", str(PARAMETERS)]
+    arguments += remaining
     return run_suite(settings, arguments)
 
 

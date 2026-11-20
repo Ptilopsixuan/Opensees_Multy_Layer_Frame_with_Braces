@@ -17,6 +17,65 @@ from toolkit.reporting.figures import read_response
 from toolkit.reporting.render import write_report
 from toolkit.runner.case import make_case, write_case_inputs
 from toolkit.runner.suites import SuiteSettings, build_plan, main
+from toolkit.reporting.statistics import export_periods, story_statistics
+
+
+class ReportStatisticsTest(unittest.TestCase):
+    def setUp(self):
+        self.context = dict(mode='peer', levels=[None], braces=['brb'], waves=['a.AT2', 'b.AT2', 'c.AT2'])
+        self.rows = [dict(brace='brb', wave=wave, status='completed', pga_gal=100 + i)
+                     for i, wave in enumerate(('a', 'b', 'c'))]
+        self.profiles = [dict(brace='brb', wave=wave, status='completed', pga_gal=None,
+                              story=story, peak_drift_percent=value * story,
+                              residual_drift_percent=value / 10 * story)
+                         for wave, value in (('a', 0), ('b', 1), ('c', 9)) for story in (1, 2)]
+
+    def test_empirical_median_and_p84_are_computed_per_story(self):
+        statistics, omitted = story_statistics(self.context, self.profiles, self.rows)
+        self.assertEqual(omitted, {None: []})
+        self.assertEqual(len(statistics), 2)
+        first, second = statistics
+        self.assertAlmostEqual(first['mean_peak_drift_percent'], 10 / 3)
+        self.assertEqual(first['median_peak_drift_percent'], 1)
+        self.assertAlmostEqual(first['p84_peak_drift_percent'], 6.44)
+        self.assertAlmostEqual(first['median_residual_drift_percent'], .1)
+        self.assertAlmostEqual(second['p84_peak_drift_percent'], 12.88)
+        self.assertEqual(first['complete_records'], 3)
+
+    def test_stopped_or_duplicate_waves_cannot_form_a_complete_group(self):
+        for rows in (self.rows[:2], self.rows[:2] + [self.rows[0]]):
+            statistics, omitted = story_statistics(self.context, self.profiles, rows)
+            self.assertEqual(statistics, [])
+            self.assertTrue(omitted[None])
+        self.rows[-1]['status'] = 'stopped'
+        statistics, _ = story_statistics(self.context, self.profiles, self.rows)
+        self.assertEqual(statistics, [])
+
+    def test_missing_floor_and_nonfinite_values_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, '楼层数据缺失'):
+            story_statistics(self.context, self.profiles[:-1], self.rows)
+        self.profiles[0]['peak_drift_percent'] = float('nan')
+        with self.assertRaisesRegex(ValueError, '有限数'):
+            story_statistics(self.context, self.profiles, self.rows)
+
+    def test_period_text_uses_gravity_loaded_first_mode_and_reports_variation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)
+            (output / 'data/tables').mkdir(parents=True)
+            (output / '01_结构响应').mkdir()
+            rows = []
+            for wave, period in (('a', 2.0), ('b', 2.2)):
+                path = output / 'data/cases/brb' / wave
+                path.mkdir(parents=True)
+                (path / 'periods.csv').write_text(f'mode,period_s\n1,{period}\n2,1.0\n', encoding='utf-8')
+                (path / 'periods_initial.csv').write_text('mode,period_s\n1,10\n2,4\n', encoding='utf-8')
+                rows.append(dict(brace='brb', wave=wave, status='completed', pga_gal=100,
+                                 data_directory=path.relative_to(output).as_posix()))
+            summary = export_periods(output, self.context, rows)
+            text = (output / '01_结构响应/五种支撑框架一阶周期.txt').read_text(encoding='utf-8')
+            self.assertIn('T1 = 2.1000000000 s', text)
+            self.assertIn('范围 2.0000000000 ~ 2.2000000000', text)
+            self.assertEqual({p['stage'] for p in summary}, {'initial', 'after_gravity'})
 
 
 class StoppedMetadataTest(unittest.TestCase):

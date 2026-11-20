@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from .figures import BRACES, COLORS, plot_wave_comparisons, read_response, save_csv
+from .statistics import write_statistics
 from toolkit.ploter.plot_brace_hysteresis import plot_brace_hysteresis
 from toolkit.ploter.plot_frame_geometry import plot_case_geometry
 from toolkit.ploter.wave_time_history import plot_wave_time_history
@@ -163,6 +164,9 @@ def write_report(output, context, outcomes):
     save_csv(tables / 'stopped_cases.csv', [r for r in rows if r['status'] != 'completed'])
     from .dashboard import write_dashboard
     payload = {'context': context, 'rows': rows, 'assets': assets, 'averages': averages}
+    additions, statistical_assets = write_statistics(output, context, profiles, rows)
+    payload.update(additions)
+    assets.extend(statistical_assets)
     (output / 'data/logs/report_data.json').write_text(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8')
     write_dashboard(output, payload)
     print(f'图形报告已生成：{len(rows)} 工况，{len(assets)} 张图。', flush=True)
