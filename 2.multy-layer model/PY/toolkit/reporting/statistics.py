@@ -17,12 +17,13 @@ from toolkit.results import RESIDUAL_METHOD, table
 STATISTICS_NOTE = (
     '先取每条波每层的最大绝对位移角、绝对残余位移角，再逐层对完整波组统计；'
     '中位值为50%分位，84%包络为逐层样本的84%分位数（线性插值）。'
-    '含停止、缺失记录的整组不参与统计。'
+    '完整波组统计排除含停止、缺失记录的整组；'
+    '已完成工况图另按各类已完成样本统计，数量见图例。'
 )
 
 
-def story_statistics(context, profiles, rows):
-    """Require one finite, complete profile for every requested wave in a group."""
+def story_statistics(context, profiles, rows, *, require_full_group=True):
+    """Validate complete profiles, optionally using each brace's completed subset."""
     expected = {Path(w).stem for w in context['waves']}
     if len(expected) != len(context['waves']):
         raise ValueError('统计波组中存在重复波名')
@@ -35,14 +36,20 @@ def story_statistics(context, profiles, rows):
                 return row['brace'] == brace and (peer or np.isclose(float(row['pga_gal']), level))
 
             cases = [r for r in rows if matches(r) and r['status'] == 'completed']
-            if len(cases) != len(expected) or {r['wave'] for r in cases} != expected:
+            completed = {r['wave'] for r in cases}
+            if require_full_group and (len(cases) != len(expected) or completed != expected):
+                omitted[level].append(f'{brace.upper()} {len(cases)}/{len(expected)}')
+                continue
+            if len(completed) != len(cases) or not completed <= expected:
+                raise ValueError(f'{brace}: 已完成工况存在重复或未知波名')
+            if not completed:
                 omitted[level].append(f'{brace.upper()} {len(cases)}/{len(expected)}')
                 continue
             selected = [p for p in profiles if matches(p) and p['status'] == 'completed']
-            by_wave = {wave: {} for wave in expected}
+            by_wave = {wave: {} for wave in completed}
             for p in selected:
                 wave, story = p['wave'], int(p['story'])
-                if wave not in expected or story < 1 or story in by_wave[wave]:
+                if wave not in completed or story < 1 or story in by_wave[wave]:
                     raise ValueError(f'{brace}: 重复或无效的逐层统计记录 {wave} / {story}')
                 values = [float(p['peak_drift_percent']), float(p['residual_drift_percent'])]
                 if not np.isfinite(values).all() or min(values) < 0:
@@ -51,9 +58,9 @@ def story_statistics(context, profiles, rows):
             stories = sorted(next(iter(by_wave.values()))) if by_wave else []
             if not stories or stories != list(range(1, len(stories) + 1)) or any(
                     sorted(profile) != stories for profile in by_wave.values()):
-                raise ValueError(f'{brace}: 完整波组的楼层数据缺失或不一致')
+                raise ValueError(f'{brace}: 已完成工况的楼层数据缺失或不一致')
             for story in stories:
-                values = np.array([by_wave[wave][story] for wave in sorted(expected)])
+                values = np.array([by_wave[wave][story] for wave in sorted(completed)])
                 record = dict(pga_gal=level, brace=brace, story=story,
                               complete_records=len(cases), required_records=len(expected))
                 for i, metric in enumerate(('peak_drift_percent', 'residual_drift_percent')):
@@ -64,7 +71,7 @@ def story_statistics(context, profiles, rows):
     return statistics, omitted
 
 
-def plot_statistics(output, context, profiles, statistics, omitted):
+def plot_statistics(output, context, profiles, statistics, omitted, *, completed_only=False):
     """Match the median overview and five record-envelope figures in 无重力."""
     directory = output / '01_结构响应'
     directory.mkdir(parents=True, exist_ok=True)
@@ -93,16 +100,23 @@ def plot_statistics(output, context, profiles, statistics, omitted):
                 for brace in context['braces']:
                     profile = [p for p in statistics if p['pga_gal'] == level and p['brace'] == brace]
                     if profile:
+                        label_text = brace.upper()
+                        if completed_only:
+                            label_text += f"（完成 {profile[0]['complete_records']}/{profile[0]['required_records']}）"
                         ax.plot([p[f'median_{metric}_drift_percent'] for p in profile],
                                 [p['story'] for p in profile], 'o-', color=COLORS[brace],
-                                label=brace.upper(), linewidth=1.5, markersize=5)
+                                label=label_text, linewidth=1.5, markersize=5)
                 title = label + '中位值' + ('' if context['mode'] == 'peer' else f' | {level:g} gal')
                 if omitted[level]:
-                    title += '\n完整波组不足，已排除：' + ', '.join(omitted[level])
+                    title += ('\n无已完成工况，已排除：' if completed_only else '\n完整波组不足，已排除：') + ', '.join(omitted[level])
                 ax.set_title(title)
                 decorate(ax, label + ' (%)', stories)
                 if ax.lines:
                     ax.legend(fontsize=9)
+        if completed_only:
+            fig.suptitle(f"{len(context['braces'])}类支撑 | 已完成工况的中位值\n各类样本数见图例", fontsize=15)
+            save(fig, directory / '层间位移角_已完成工况_中位值.png', '已完成工况 · 峰值与残余中位值')
+            return assets
         fig.suptitle(f"{len(context['braces'])}类支撑 | {len(context['waves'])} 条完整工况的中位值", fontsize=15)
         save(fig, directory / '响应总览_中位数.png', '层间响应总览 · 中位数')
 
@@ -205,9 +219,18 @@ def write_statistics(output, context, profiles, rows):
         median_percent=p['median_peak_drift_percent'], p84_percent=p['p84_peak_drift_percent'],
         completed_records=p['complete_records']) for p in statistics])
     assets = plot_statistics(output, context, profiles, statistics, omitted)
+    if context['mode'] == 'peer':
+        completed_statistics, completed_omitted = story_statistics(context, profiles, rows, require_full_group=False)
+        save_csv(directory / 'completed_median_drift_profiles.csv', [dict(
+            brace=p['brace'], story=p['story'],
+            median_peak_drift_percent=p['median_peak_drift_percent'],
+            median_residual_drift_percent=p['median_residual_drift_percent'],
+            completed_records=p['complete_records'], total_records=p['required_records']) for p in completed_statistics])
+        assets += plot_statistics(output, context, profiles, completed_statistics, completed_omitted, completed_only=True)
     periods = export_periods(output, context, rows)
     tables = [dict(src=f'data/tables/{name}', title=title) for name, title in (
         ('statistical_profiles.csv', '逐层均值、中位值与84%分位数据'),
+        ('completed_median_drift_profiles.csv', '各支撑已完成工况的峰值与残余中位值'),
         ('periods_summary.csv', '各支撑各阶周期汇总（初始 / 重力后）'),
         ('periods_by_case.csv', '各工况周期明细')) if (directory / name).is_file()]
     tables.insert(0, dict(src='01_结构响应/五种支撑框架一阶周期.txt', title='五种支撑框架一阶周期'))

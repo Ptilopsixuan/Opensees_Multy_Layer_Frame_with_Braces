@@ -28,8 +28,9 @@ set eyPT [expr {$fyPT / $EPT}]
 set PTRatio 0.75
 set lPT [expr {$braceLength * $PTRatio}]
 # Spr
-set Fpre [expr $lambdaF * $targetYieldForce]
-set FuSpr 64000.0
+set Fpre [expr {$lambdaF * $targetYieldForce}]
+# Same per-brace rule as the multi-story model.
+set FuSpr [expr {2.0 * $Fpre}]
 set dSprPreOne 1.44
 set dSprAllOne 3.6
 set hSprOne 9.6

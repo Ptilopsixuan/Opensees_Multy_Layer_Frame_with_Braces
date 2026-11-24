@@ -245,6 +245,41 @@ class BraceInstallationTest(unittest.TestCase):
                 self.assertAlmostEqual(float(status["gravity_reaction_N"]),
                                        9 * (load + 2 * 266000.0 + 90000.0), places=3)
 
+    def test_disc_spring_materials_track_each_brace_preload(self):
+        # Inspect the actual material definitions for every installed brace,
+        # including overrides of both yield force and preload ratio.
+        for name, ratios, overrides in (
+            ("default_springs", {"lpsc": 0.05, "bflp": 0.05}, ""),
+            ("custom_springs", {"lpsc": 0.04, "bflp": 0.06},
+             "set braceYieldForces {1800000 1600000 1400000 1200000 1000000 900000 800000 700000 600000}\n"
+             "set lpsc(preRatio) 0.04\nset bflp(preRatio) 0.06\n"),
+        ):
+            parameters = self.directory / f"{name}.tcl"
+            parameters.write_text("set braceInstallAfterGravity 1\n" + overrides, encoding="utf-8")
+            cases = self.run_model(name, "--braces", "lpsc", "bflp", "--parameters", str(parameters))
+            for brace, ratio in ratios.items():
+                case = cases[brace]
+                materials = {int(row["tag"]): row["details"].split()
+                             for row in read_rows(case / "numbering.csv") if row["category"] == "material"}
+                info = read_rows(case / "brace_info.csv")
+                self.assertEqual(len(info), 18 if brace == "bflp" else 9)
+                for row in info:
+                    with self.subTest(configuration=name, brace=brace, element=row["element"]):
+                        tag = int(row["material"])
+                        area = float(row["area_mm2"])
+                        spring = materials[tag + (11 if brace == "bflp" else 2)]
+                        stresses = list(map(float, spring[spring.index("-stress") + 1:]))
+                        if brace == "bflp":
+                            preload, capacity = -stresses[2] * area, -stresses[1] * area
+                            self.assertLess(stresses[1], stresses[2])
+                        else:
+                            pt_area = float(materials[tag][2]) * area
+                            preload, capacity = -stresses[1] * pt_area, stresses[4] * pt_area
+                            self.assertGreater(stresses[3], 0)
+                        expected_preload = float(row["yield_force_N"]) * ratio
+                        self.assertAlmostEqual(preload, expected_preload, places=6)
+                        self.assertAlmostEqual(capacity, 2 * expected_preload, places=6)
+
     def test_common_switch_installs_all_braces_before_gravity(self):
         parameters = self.directory / "before_gravity.tcl"
         # Verify the alternate installation stage with a small nonzero load,

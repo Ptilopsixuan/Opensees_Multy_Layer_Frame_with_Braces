@@ -5,6 +5,8 @@ proc make_lpsc {Fy elementTag L h theta} {
     set fy $lpsc(fyS)
     set preRatio $lpsc(preRatio)
     set Fpre [expr {$Fy*$preRatio}]
+    # Scale the disc-spring capacity with this brace's preload.
+    set FuSpr [expr {2.0*$Fpre}]
     set CkRS $lpsc(CkRS)
     set ey [expr {$fy/$E}]
     set esh [expr {(1 + 13)*$ey}]
@@ -14,11 +16,14 @@ proc make_lpsc {Fy elementTag L h theta} {
     set eyPT [expr {$lpsc(fyPT)/$lpsc(EPT)}]
     set deltaSC [expr {$lpsc(deltaSC)*$h*cos($theta)}]
     set dSprOne [expr {$lpsc(dSprAllOne)-$lpsc(dSprPreOne)}]
+    if {$dSprOne <= 0 || $Fpre <= 0 || $FuSpr <= $Fpre} {
+        error "LPSC $elementTag: invalid disc-spring parameters"
+    }
     set N [expr {int(ceil(($deltaSC-$eyPT*$lPT)/$dSprOne))}]
     if {$N < 1 || $Fy <= $Fpre} {error "LPSC $elementTag: invalid spring count or yield force"}
     set dSprEff [expr {$dSprOne*$N}]
     set dSprPre [expr {$lpsc(dSprPreOne)*$N}]
-    set kSpr [expr {($lpsc(FuSpr)-$Fpre)/$dSprEff}]
+    set kSpr [expr {($FuSpr-$Fpre)/$dSprEff}]
     set dPTPre [expr {$dSprEff+$eyPT*$lPT-$deltaSC}]
     if {$dPTPre <= 0} {error "LPSC $elementTag: PT pre-extension must be positive"}
     set kPT [expr {$Fpre/$dPTPre}]
@@ -28,7 +33,7 @@ proc make_lpsc {Fy elementTag L h theta} {
     set kS [expr {($k1-$k3)*($CkRS+1)/$CkRS}]
     set AS [expr {$kS*$lS/$E}]
     set fpre [expr {$Fpre/$APT}]
-    set fuSpr [expr {$lpsc(FuSpr)/$APT}]
+    set fuSpr [expr {$FuSpr/$APT}]
     if {$AS <= 0 || $fpre >= $lpsc(fyPT)} {error "LPSC $elementTag: invalid ED area or PT prestress"}
 
     # Self-centering branch: PT steel + disc springs in series.

@@ -159,7 +159,7 @@ set failed [catch {
         csvRow $statusFile {status built}
     } else {
         # 3. Uniform excitation in global X; input acceleration is in g.
-        timeSeries Path 602 -dt $waveDt -filePath $accelFile -factor [expr {$groundScale*$g}]
+        timeSeries Path 602 -dt $waveDt -filePath $accelFile -factor [expr {$groundScale*$g*$userFactor}]
         logTag timeSeries 602 0 earthquake "Path file=$accelFile dt=$waveDt scale=$groundScale g=$g"
         pattern UniformExcitation 602 1 -accel 602
         logTag pattern 602 0 earthquake "UniformExcitation direction=1 series=602"
@@ -177,6 +177,15 @@ set failed [catch {
         logTag recorder $recorderTag 0 brace-force "elements=$braceTags; N; tension positive"
         set recorderTag [recorder Element -file [file join $outputDir brace_deformation.out] -precision 12 -time -ele {*}$braceTags deformations]
         logTag recorder $recorderTag 0 brace-deformation "elements=$braceTags; axial extension in mm"
+        if {$braceType eq "bflp"} {
+            # BFLP material tree: final Series -> mat+9 -> mat+7 -> mat+5 -> mat+3 -> Ratchet.
+            # Record the innermost Ratchet branch stress/strain for every physical brace.
+            set recorderTag [recorder Element -file [file join $outputDir bflp_ratchet_stress_strain.out] \
+                -precision 12 -time -ele {*}$braceTags material \
+                component 1 component 1 component 1 component 1 component 1 stressStrain]
+            logTag recorder $recorderTag 0 bflp-ratchet-stress-strain \
+                "elements=$braceTags; nested material path=1/1/1/1/1; stress-strain"
+        }
         set recorderTag [recorder Node -file [file join $outputDir base_reaction.out] -precision 12 -time -node 10101 10104 10149 -dof 1 reaction]
         logTag recorder $recorderTag 0 base-reaction "nodes=10101 10104 10149; dof=1; N"
         record

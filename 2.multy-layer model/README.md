@@ -92,19 +92,19 @@ python "2.multy-layer model/PY/plot_wave_time_history.py" --wave-dir "D:/motions
 
 五类支撑模型统一采用下表。参数文件按 **1 层至 9 层** 排列；Fy 为每根支撑的输入屈服轴力，kN 乘以 1000 后以 N 写入 `braceYieldForces`，直接使用表值，不另乘放大系数；BFLP 每层两根支撑各使用该层完整 Fy。
 
-本分支采用 BRB、CSC、TSC、LPSC 每层一根单斜撑，BFLP 保留每层两根 X 布置。原始 650、540、522、497、462、418、361、289、192 kN 是倒 V 布置中每根支撑的轴向屈服力；按两根共同抗侧、保持总水平屈服承载力不变，单斜撑的几何换算关系为：`Fy_single = Fy_V × sqrt(B²+h²) / sqrt((B/2)²+h²)`。跨度 B=9140 mm，首层 h=5490 mm，其余层 h=3960 mm，系数分别为 1.49262239、1.64725389。实际分析采用 `TCL/0.parameters.tcl` 中 `braceYieldForces` 的显式值；下表按当前参数文件列出。各类每根支撑均使用完整表值，不除以二。
+本分支采用 BRB、CSC、TSC、LPSC 每层一根单斜撑，BFLP 保留每层两根 X 布置。原始 650、540、522、497、462、418、361、289、192 kN 是倒 V 布置中每根支撑的轴向屈服力；按两根共同抗侧、保持总水平屈服承载力不变，单斜撑的几何换算关系为：`Fy_single = Fy_V × sqrt(B²+h²) / sqrt((B/2)²+h²)`。跨度 B=9140 mm，首层 h=5490 mm，其余层 h=3960 mm，系数分别为 1.49262239、1.64725389。当前 `braceYieldForces` 采用原设置 `{975 890 860 819 761 689 595 476 316} kN` 的 1.5 倍，以参数文件中的显式值为准，不在计算时再次放大。下表按当前参数文件列出，各类每根支撑均使用完整表值，不除以二。
 
 | 楼层 | Fy（kN） | 支撑跨梁 | 支撑跨柱 | 重力跨梁 | 重力跨柱 |
 | --- | --- | --- | --- | --- | --- |
-| 9 | 316 | HN350×175 | HW350×350 | HN300×150 | HW300×300 |
-| 8 | 476 | HN400×150 | HW350×350 | HN350×175 | HW300×300 |
-| 7 | 595 | HN400×150 | HW350×350 | HN350×175 | HW300×300 |
-| 6 | 689 | HN400×150 | HW400×400 | HN350×175 | HW350×350 |
-| 5 | 761 | HN400×150 | HW400×400 | HN350×175 | HW350×350 |
-| 4 | 819 | HN400×150 | HW428×407 | HN350×175 | HW414×405 |
-| 3 | 860 | HN400×150 | HW428×407 | HN350×175 | HW414×405 |
-| 2 | 890 | HN400×200 | HW458×417 | HN350×175 | HW428×407 |
-| 1 | 975 | HN400×200 | HW458×417 | HN350×175 | HW428×407 |
+| 9 | 474 | HN350×175 | HW350×350 | HN300×150 | HW300×300 |
+| 8 | 714 | HN400×150 | HW350×350 | HN350×175 | HW300×300 |
+| 7 | 892.5 | HN400×150 | HW350×350 | HN350×175 | HW300×300 |
+| 6 | 1033.5 | HN400×150 | HW400×400 | HN350×175 | HW350×350 |
+| 5 | 1141.5 | HN400×150 | HW400×400 | HN350×175 | HW350×350 |
+| 4 | 1228.5 | HN400×150 | HW428×407 | HN350×175 | HW414×405 |
+| 3 | 1290 | HN400×150 | HW428×407 | HN350×175 | HW414×405 |
+| 2 | 1335 | HN400×200 | HW458×417 | HN350×175 | HW428×407 |
+| 1 | 1462.5 | HN400×200 | HW458×417 | HN350×175 | HW428×407 |
 
 截面型号展开为下列尺寸，单位 mm。厚度按[金瑞城钢铁规格表](https://www.tsjzsy.com/product/176.html)和 [JFE 型钢目录](https://www.jfe-steel.co.jp/en/products/shapes/catalog/d1e-101.pdf)核对。表中及 Tcl 均采用通常的 `H×B×tw×tf`／`{H B tw tf}` 顺序。
 
@@ -125,9 +125,11 @@ python "2.multy-layer model/PY/plot_wave_time_history.py" --wave-dir "D:/motions
 
 ### 支撑构造、安装阶段与求解策略
 
-BFLP 采用原来的 ElasticPPGap、Ratchet、ReinforcingSteel 和碟簧材料串并联装配，每根物理支撑只创建一个 truss，每层两根交叉支撑，共 18 个 truss。多层模型只保留此串并联材料实现，状态记录中的 `bflp_formulation` 固定为 `series`。ElasticPPGap 罚刚度系数和弹性正则化分母恢复为历史原值 `10000`。五类支撑统一由 `braceInstallAfterGravity` 控制安装阶段：当前值 `0`，所有支撑均在重力加载前安装；设为 `1` 时，先由框架承担重力，再安装支撑核心。实际阶段写入各算例状态和对比清单。
+LPSC、BFLP 的碟簧最大力统一按每根支撑计算：`Fpre = preRatio × Fy`、`FuSpr = 2 × Fpre`。`FuSpr` 是派生值，不再在参数数组中单独设置固定力值；修改各层屈服力或 `preRatio` 后，碟簧刚度与材料应力点自动同步。单层滞回模型采用相同规则。当前首层 `Fy = 1462500 N`、`preRatio = 0.05`，对应 `Fpre = 73125 N`、`FuSpr = 146250 N`。
 
-本次质量、重力布置合并未执行 OpenSees 建模、重力、模态或时程计算。重力后安装测试显式设置 `braceInstallAfterGravity=1`；重力前安装开关的回归测试采用默认重力的 1%，此次均未运行。
+BFLP 采用原来的 ElasticPPGap、Ratchet、ReinforcingSteel 和碟簧材料串并联装配，每根物理支撑只创建一个 truss，每层两根交叉支撑，共 18 个 truss。多层模型只保留此串并联材料实现，状态记录中的 `bflp_formulation` 固定为 `series`。多层模型的 ElasticPPGap 罚刚度系数和弹性正则化分母当前均为 `100`，单层滞回模型的对应系数为 `10000`。五类支撑统一由 `braceInstallAfterGravity` 控制安装阶段：当前值 `1`，先由框架承担重力，再安装支撑核心；设为 `0` 时，所有支撑均在重力加载前安装。实际阶段写入各算例状态和对比清单。
+
+本次 `FuSpr` 联动更新通过了 36 项回归检查，包括 OpenSees 建模、重力、模态、短时程，以及九层各根支撑的碟簧材料应力点核对。重力后安装测试显式设置 `braceInstallAfterGravity=1`；重力前安装开关的回归测试采用默认重力的 1%。单层 LPSC、BFLP 的完整往复加载也已通过。整批 PEER 完整时程尚未重算，需重新运行计算入口更新正式结果。
 
 TSC 与单层模型采用相同的旗形与断裂组合：先用 `SelfCentering - ElasticPP` 构造等效预应力机构，仅对该机构施加 `MinMax`，再加回独立摩擦支路。因此断裂前为整体自复位旗形，断裂后保留摩擦承载。内部编号依次为 `M+1 SelfCentering`、`M+2 ElasticPP`、`M+3 Parallel`、`M+4 MinMax`，最终材料号仍为 `M = 支撑单元号 × 100`。
 
@@ -207,13 +209,15 @@ python "2.multy-layer model/PY/toolkit/runner/advanced.py" --scale 1 --braces br
 python -m unittest discover -s "2.multy-layer model/tests"
 ```
 
-`tests/` 仅保留以下四个文件，重复的旧入口和逐层导图选项测试已合并或删除：
+`tests/` 包含以下检查文件：
 
 | 文件 | 检查内容 |
 | --- | --- |
 | `test_daily_suites.py` | 三个日常入口、波形扫描、报告生成、重复运行复用和只整理已有结果 |
-| `test_model.py` | g/gal 实际施加等价性、参数覆盖、复用条件和五类支撑安装及受激响应 |
+| `test_model.py` | g/gal 实际施加等价性、参数覆盖、复用条件、五类支撑安装及受激响应、LPSC/BFLP 各根支撑碟簧最大力随预压力联动 |
 | `test_results.py` | 九层滞回数值与水平力投影、停止标注、原始数据保护、时程终点和残余值 |
 | `test_process_retries.py` | 原生崩溃重试、失败现场保留、重试次数限制和中断清理 |
+| `test_peer_suite.py` | PEER H1、最终系数、输入校验和波组统计 |
+| `test_reporting_metadata.py` | 停止工况的报告元数据、周期导出和统计完整性 |
 
 涉及求解器的检查使用 OpenSees 短时程，测试输出均写入临时目录。

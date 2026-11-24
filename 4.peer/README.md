@@ -17,7 +17,7 @@
 `statistical_profiles.csv`。`periods_by_case.csv`、`periods_summary.csv` 区分初始和重力后周期。
 网页“查看结果.html”增加“统计对比”页签及周期、统计表下载链接。
 
-仅补充已有结果的六张图、周期及网页索引，不启动 OpenSees：
+仅补充已有结果的统计图、周期及网页索引，不启动 OpenSees：
 
 ```powershell
 python "4.peer/run_peer_model.py" --statistics-only
@@ -29,3 +29,13 @@ python "4.peer/run_peer_model.py" --statistics-only
 
 补图实现集中在 `2.multy-layer model/PY/toolkit/reporting/statistics.py`，
 主程序通过共用报告流程自动调用，无需另外运行绘图脚本。
+
+`output/有重力/01_结构响应/层间位移角_已完成工况_中位值.png` 另按各支撑已完成的
+记录统计，上下分别为峰值、绝对残余层间位移角中位值，图例标明各类样本数。
+该图与完整波组统计的样本口径不同；对应数据（含峰值和残余列）保存在
+`data/tables/completed_median_drift_profiles.csv`。这张图也由现有统计流程自动生成，
+与总览图共用计算和绘图函数。补充有重力结果可运行：
+
+```powershell
+python "4.peer/run_peer_model.py" --statistics-only --output "4.peer/output/有重力"
+```

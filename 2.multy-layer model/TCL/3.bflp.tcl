@@ -16,8 +16,10 @@ proc make_bflp {Fy elementTag L h theta} {
     # Disc-spring stack and sleeve follow the single-story BFLP method.
     set preRatio $bflp(preRatio)
     set Fpre [expr {$Fy*$preRatio}]
+    # Scale the disc-spring capacity with this brace's preload.
+    set FuSpr [expr {2.0*$Fpre}]
     set dSprEffOne [expr {$bflp(dSprAllOne)-$bflp(dSprPreOne)}]
-    if {$dSprEffOne <= 0 || $bflp(hSprOne) <= $bflp(dSprPreOne) || $Fpre <= 0 || $bflp(FuSpr) <= $Fpre} {
+    if {$dSprEffOne <= 0 || $bflp(hSprOne) <= $bflp(dSprPreOne) || $Fpre <= 0 || $FuSpr <= $Fpre} {
         error "BFLP $elementTag: invalid disc-spring parameters"
     }
     set N [expr {int(ceil($bflp(deltaSC)*$h*cos($theta)/$dSprEffOne))}]
@@ -44,7 +46,7 @@ proc make_bflp {Fy elementTag L h theta} {
     # Spring branch: sleeve opening followed by disc-spring compression.
     addMaterial $elementTag ElasticPPGap [expr {$mat+10}] [expr {$E*$penalty}] [expr {$fu*$penalty}] 0.0
     set strains [list [expr {-1.0}] [expr {-$ecomp}] [expr {-$eopen}] 0.0]
-    set stresses [list [expr {-2*$bflp(FuSpr)/$area}] [expr {-$bflp(FuSpr)/$area}] [expr {-$Fpre/$area}] 0.0]
+    set stresses [list [expr {-2*$FuSpr/$area}] [expr {-$FuSpr/$area}] [expr {-$Fpre/$area}] 0.0]
     addMaterial $elementTag ElasticMultiLinear [expr {$mat+11}] -strain {*}$strains -stress {*}$stresses
     addMaterial $elementTag Parallel [expr {$mat+12}] [expr {$mat+11}] [expr {$mat+10}]
 

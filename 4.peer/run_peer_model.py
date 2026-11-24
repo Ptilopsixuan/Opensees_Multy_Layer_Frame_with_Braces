@@ -3,7 +3,7 @@
 使用前先检查下面的参数。只有直接运行本文件才会启动模型。
 原始 AT2 和 Scale Factor 分别传给模型，系数由模型施加一次。
 分析结束自动生成中位数总览、五类支撑的所有记录/中位值/84%包络图和周期文件。
-只给已有结果补这六张图及周期文件：python run_peer_model.py --statistics-only。
+只给已有结果补统计图及周期文件：python run_peer_model.py --statistics-only。
 """
 from __future__ import annotations
 

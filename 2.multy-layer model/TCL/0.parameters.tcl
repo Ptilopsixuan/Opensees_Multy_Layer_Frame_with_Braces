@@ -122,14 +122,15 @@ set braceInstallAfterGravity 1
 # Conversion: Fy_single = Fy_V * hypot(Width,h) / hypot(Width/2,h), rounded to 1 kN.
 # Use the converted values directly; no division by two in this layout.
 # Fy (kN), stories 1-9: 970.205 889.517 859.867 818.685 761.031 688.552 594.659 476.056 316.273.
-set braceYieldForces {975000 890000 860000 819000 761000 689000 595000 476000 316000}
-# set braceYieldForces {1200000 1050000 985000 900000 850000 755000 690000 575000 400000}
+# set braceYieldForces {975000 890000 860000 819000 761000 689000 595000 476000 316000}
+set braceYieldForces {1462500.0 1335000.0 1290000.0 1228500.0 1141500.0 1033500.0 892500.0 714000.0 474000.0}
 # Brace constitutive inputs follow 1.brace hysteresis/TCL/2.*.tcl.
-array set brb {fy 288.0 E 208000.0 b 0.005 R0 24 CR1 0.9 CR2 0.15 a1 0.05 a2 1 a3 0.03 a4 1 coreRatio 0.90 fatigueE0 0.191 fatigueM -0.4}
+array set brb {fy 288.0 E 208000.0 b 0.005 R0 24 CR1 0.9 CR2 0.15 a1 0.05 a2 1 a3 0.03 a4 1 coreRatio 0.60 fatigueE0 0.191 fatigueM -0.4}
 array set csc {fy 288.0 E 208000.0 k1Factor 3.0 fuPT 1945.0 EPT 99000.0 driftAtFuse 0.02 lambdaF 0.03 lambdaD 1.15 PTRatio 0.75}
 array set tsc {fy 288.0 E 208000.0 k1Factor 3.0 fuPT 1945.0 EPT 99000.0 driftAtFracture 0.045 lambdaF 0.03 PTRatio 0.75}
-array set lpsc {preRatio 0.05 deltaSC 0.025 CkRS 3.0 dFT 3.0 fyS 212.0 fuS 438.0 E 197000.0 hS 0.011 euS 0.4 fyPT 785.0 EPT 206000.0 PTRatio 0.75 FuSpr 64000.0 dSprPreOne 1.44 dSprAllOne 3.6}
-array set bflp {preRatio 0.05 deltaSC 0.045 CkRS 3.0 dFT 3.0 fyS 212.0 fuS 438.0 E 197000.0 hS 0.011 euS 0.4 FuSpr 64000.0 dSprPreOne 1.44 dSprAllOne 3.6 hSprOne 9.6 Esleeve 200000.0 fysleeve 350.0 penaltyFactor 100.0 regularizationFactor 100.0}
+# LPSC/BFLP disc-spring maximum force is derived per brace: FuSpr = 2*Fpre = 2*preRatio*Fy.
+array set lpsc {preRatio 0.05 deltaSC 0.025 CkRS 3.0 dFT 3.0 fyS 212.0 fuS 438.0 E 197000.0 hS 0.011 euS 0.4 fyPT 785.0 EPT 206000.0 PTRatio 0.75 dSprPreOne 1.44 dSprAllOne 3.6}
+array set bflp {preRatio 0.05 deltaSC 0.045 CkRS 3.0 dFT 3.0 fyS 212.0 fuS 438.0 E 197000.0 hS 0.011 euS 0.4 dSprPreOne 1.44 dSprAllOne 3.6 hSprOne 9.6 Esleeve 200000.0 fysleeve 350.0 penaltyFactor 100.0 regularizationFactor 100.0}
 
 # ======================================================================
 # ============================== Analysis ==============================
@@ -163,3 +164,4 @@ set warningMaxSubdivisions 4
 # ======================================================================
 set freeVibrationTime 30.0
 set collapseDriftLimit 0.10
+set userFactor [expr {1.0}]

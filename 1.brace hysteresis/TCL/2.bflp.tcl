@@ -1,7 +1,7 @@
 source [file join [file dirname [file normalize [info script]]] "1.frame.tcl"]
 
 # BFLP uses Series/Parallel materials in one Truss per physical brace.
-# Preserve this single-story example's original coefficients and physical inputs.
+# Numerical coefficients for this single-story example.
 set bflpPenaltyFactor 10000.0
 set bflpRegularizationFactor 10000.0
 # set lambdaF [expr {30000.0 / $targetYieldForce}]
@@ -27,8 +27,9 @@ set dReserve [expr {$euS * $lS}]
 set reserveRatio [expr {$dReserve / $braceLength}]
 
 # Spr
-set Fpre [expr $lambdaF * $targetYieldForce]
-set FuSpr 64000.0
+set Fpre [expr {$lambdaF * $targetYieldForce}]
+# Same per-brace rule as the multi-story model.
+set FuSpr [expr {2.0 * $Fpre}]
 set dSprPreOne 1.44
 set dSprAllOne 3.6
 set hSprOne 9.6

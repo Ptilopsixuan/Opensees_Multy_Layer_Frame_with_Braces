@@ -58,6 +58,26 @@ class ReportStatisticsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '有限数'):
             story_statistics(self.context, self.profiles, self.rows)
 
+    def test_completed_subset_uses_same_medians_and_excludes_stopped_residuals(self):
+        self.rows[-1]['status'] = 'stopped'
+        for profile in self.profiles:
+            if profile['wave'] == 'c':
+                profile.update(status='stopped', residual_drift_percent=None)
+        statistics, omitted = story_statistics(self.context, self.profiles, self.rows, require_full_group=False)
+        self.assertEqual(omitted, {None: []})
+        self.assertEqual(len(statistics), 2)
+        self.assertAlmostEqual(statistics[0]['median_peak_drift_percent'], .5)
+        self.assertAlmostEqual(statistics[0]['median_residual_drift_percent'], .05)
+        self.assertEqual(statistics[0]['complete_records'], 2)
+        self.assertEqual(statistics[0]['required_records'], 3)
+        self.assertEqual(story_statistics(self.context, self.profiles, self.rows)[0], [])
+
+    def test_completed_subset_still_rejects_duplicate_cases_and_missing_floors(self):
+        with self.assertRaisesRegex(ValueError, '重复或未知波名'):
+            story_statistics(self.context, self.profiles, self.rows + [self.rows[0]], require_full_group=False)
+        with self.assertRaisesRegex(ValueError, '楼层数据缺失'):
+            story_statistics(self.context, self.profiles[:-1], self.rows, require_full_group=False)
+
     def test_period_text_uses_gravity_loaded_first_mode_and_reports_variation(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder)
