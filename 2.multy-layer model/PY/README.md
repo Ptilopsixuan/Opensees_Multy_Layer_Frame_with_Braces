@@ -4,11 +4,13 @@
 
 | 文件 | 用途 | 常改设置 |
 | --- | --- | --- |
-| `run_kobe.py` | Kobe × 110、300、510 gal × 五类支撑 | `levels`、`jobs` |
+| `run_kobe.py` | Kobe × 自选 PGA 强度 × 五类支撑 | `levels`、`jobs` |
 | `run_waves.py` | 按 PEER CSV 的 H1 和最终系数批量计算；也支持统一 PGA | `peer_csv`、`wave_dir`、`jobs` |
 | `plot_wave_time_history.py` | 绘制指定地震动的加速度时程，无需运行结构计算 | `waves`、`wave_dir`、`gal`、`units`、`output` |
 
 绘图的 `waves` 可填写一个或多个文件名（相对于 `wave_dir`），也可填绝对路径。`gal=None` 绘制原始波；例如 `gal=510` 时，每条波分别调幅到 510 gal 后绘图。图像和 `wave_summary.csv` 默认保存在 `../output/wave_time_histories/`，保存后自动打开图片。两个计算入口完成后自动打开离线报告；可在顶部关闭 `open_report` / `open_images`。
+
+`run_kobe.py` 的 `levels=(620,)` 表示单独计算 620 gal，`levels=(110, 300, 510, 620)` 表示计算四档。单档写法中的逗号不能省略。也可用命令行 `--gal 620` 或 `--gal 110 300 510 620` 临时覆盖顶部设置。
 
 ## 工具包
 

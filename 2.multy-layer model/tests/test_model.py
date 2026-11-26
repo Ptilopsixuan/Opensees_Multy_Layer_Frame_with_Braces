@@ -63,7 +63,7 @@ class GroundMotionScalingTest(unittest.TestCase):
             [sys.executable, str(RUNNER), "--braces", "brb", "--waves", str(self.wave),
              "--wave-dt", "0.01", "--free-time", "0.01", "--no-plots",
              "--output", str(output), *options],
-            cwd=ROOT, text=True, capture_output=True, timeout=60,
+            cwd=ROOT, text=True, encoding="utf-8", capture_output=True, timeout=60,
         )
         if success:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -91,6 +91,12 @@ class GroundMotionScalingTest(unittest.TestCase):
         self.assert_recorded_peak(gal_case, 510)
         np.testing.assert_allclose(np.loadtxt(gal_case / "floor_disp.out"),
                                    np.loadtxt(g_case / "floor_disp.out"), atol=1e-8, rtol=1e-8)
+
+    def test_custom_gal_with_unicode_output_preserves_applied_excitation(self):
+        case, _ = self.run_motion("Kobe 自选强度", "--gal", "620")
+        self.assert_recorded_peak(case, 620)
+        process = json.loads((case / "process.json").read_text())
+        self.assertEqual(len(process["attempts"]), 1)
 
     def test_gal_uses_gravity_after_tcl_expression_override(self):
         parameters = self.directory / "custom_gravity.tcl"

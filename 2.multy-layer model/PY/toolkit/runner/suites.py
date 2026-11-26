@@ -182,7 +182,7 @@ def render_report(output, context, outcomes):
 def main(settings: SuiteSettings, argv=None):
     options, plan, output = build_plan(settings, argv)
     output.mkdir(parents=True, exist_ok=True)
-    context = {'mode': settings.mode, 'title': 'Kobe 三水准案例' if settings.mode == 'kobe' else '地震波统一调幅批量分析',
+    context = {'mode': settings.mode, 'title': 'Kobe 波调幅分析' if settings.mode == 'kobe' else '地震波统一调幅批量分析',
                'levels': [g.gal for g in plan.groups], 'braces': plan.args.braces,
                'waves': [str(w) for w in plan.waves], 'analysis_dt_s': options.analysis_dt,
                'free_time_s': options.free_time, 'duration_s': options.duration,

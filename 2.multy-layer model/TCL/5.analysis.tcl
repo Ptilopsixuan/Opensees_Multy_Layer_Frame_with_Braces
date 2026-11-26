@@ -11,6 +11,11 @@ if {[llength $argv] < 8 || [llength $argv] > 11} {
     exit 1
 }
 lassign $argv braceType accelFile waveDt groundScale analysisDt motionPoints outputDir buildOnly
+# Resolve inputs before switching to the case directory for native file streams.
+set accelFile [file normalize $accelFile]
+if {[llength $argv] >= 10 && [lindex $argv 9] ne ""} {
+    lset argv 9 [file normalize [lindex $argv 9]]
+}
 initializeAnalysisOutput
 
 set failed [catch {
@@ -38,6 +43,12 @@ set failed [catch {
     set sourcePeakG 0.0
     foreach value $motionValues {set sourcePeakG [expr {max($sourcePeakG,abs($value))}]}
     unset motionValues
+    # Python already saves this case-local file. Also support external inputs
+    # when the Tcl entry point is invoked directly.
+    set nativeAccelFile accel_g.txt
+    if {$accelFile ne [file normalize $nativeAccelFile]} {
+        file copy -force $accelFile $nativeAccelFile
+    }
 
     if {$targetPgaGal >= 0} {
         if {$sourcePeakG <= 0} {error "Cannot normalize a zero record to a target PGA"}
@@ -159,7 +170,8 @@ set failed [catch {
         csvRow $statusFile {status built}
     } else {
         # 3. Uniform excitation in global X; input acceleration is in g.
-        timeSeries Path 602 -dt $waveDt -filePath $accelFile -factor [expr {$groundScale*$g*$userFactor}]
+        # Keep the native stream filename ASCII even in Unicode result folders.
+        timeSeries Path 602 -dt $waveDt -filePath $nativeAccelFile -factor [expr {$groundScale*$g*$userFactor}]
         logTag timeSeries 602 0 earthquake "Path file=$accelFile dt=$waveDt scale=$groundScale g=$g"
         pattern UniformExcitation 602 1 -accel 602
         logTag pattern 602 0 earthquake "UniformExcitation direction=1 series=602"
@@ -233,5 +245,5 @@ close $numberingFile
 close $statusFile
 wipe
 if {$failed} {exit 1}
-puts "Output: $outputDir"
+puts "Output: [pwd]"
 exit 0

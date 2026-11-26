@@ -22,18 +22,11 @@ pattern Plain 1 1 {load $controlNode 1.0 0.0 0.0}
 # Deformation control
 set driftLevels {0.005 0.010 0.015 0.020 0.025 0.030}
 set cyclesPerLevel 1
+# Shared displacement-step limits for all brace types.
 set maxStepMm 1.0
 set minStepMm 0.02
 set testTolerance 1.0e-7
 set maxIterations 200
-if {$braceType eq "bflp"} {
-    set maxStepMm 0.25
-    set minStepMm 0.0025
-}
-if {$braceType eq "tsc"} {
-    set maxStepMm 0.25
-    set minStepMm 0.0025
-}
 set statusFile [open [file join $outputDir status.csv] w]
 puts $statusFile "key,value"
 puts $statusFile "status,running"
@@ -41,20 +34,8 @@ puts $statusFile "brace,$braceType"
 puts $statusFile "yield_force_N,$targetYieldForce"
 puts $statusFile "brace_length_mm,$braceLength"
 puts $statusFile "max_step_mm,$maxStepMm"
-if {$braceType eq "tsc"} {
-    puts $statusFile "tsc_formulation,coupled_self_centering_flag"
-    puts $statusFile "tsc_flag_beta,$tscFlagBeta"
-    puts $statusFile "tsc_fracture_strain,$eFracture"
-    puts $statusFile "response_deformation,initial_axis_projection"
-}
-if {$braceType eq "bflp"} {
-    puts $statusFile "bflp_formulation,series"
-    puts $statusFile "penalty_factor,$bflpPenaltyFactor"
-    puts $statusFile "regularization_factor,$bflpRegularizationFactor"
-    puts $statusFile "line_search_type,Bisection"
-    puts $statusFile "convergence_test,NormDispIncr"
-    puts $statusFile "convergence_tolerance,$testTolerance"
-}
+puts $statusFile "min_step_mm,$minStepMm"
+
 flush $statusFile
 # Analysis
 constraints Transformation

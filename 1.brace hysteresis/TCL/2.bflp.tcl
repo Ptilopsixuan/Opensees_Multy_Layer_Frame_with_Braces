@@ -2,8 +2,6 @@ source [file join [file dirname [file normalize [info script]]] "1.frame.tcl"]
 
 # BFLP uses Series/Parallel materials in one Truss per physical brace.
 # Numerical coefficients for this single-story example.
-set bflpPenaltyFactor 10000.0
-set bflpRegularizationFactor 10000.0
 # set lambdaF [expr {30000.0 / $targetYieldForce}]
 set lambdaF 0.05
 
@@ -35,7 +33,7 @@ set dSprAllOne 3.6
 set hSprOne 9.6
 set dSprEffOne [expr {$dSprAllOne - $dSprPreOne}]
 set kSprOne [expr {($FuSpr - $Fpre) / $dSprEffOne}]
-set N [expr {ceil($deltaSC * $h * cos($braceAngle) / $dSprEffOne)}]
+set N [expr {int(ceil($deltaSC * $h * cos($braceAngle) / $dSprEffOne) * 2)}]
 set dSprEff [expr {$dSprEffOne * $N}]
 set dSprPre [expr {$dSprPreOne * $N}]
 set kSpr [expr {$kSprOne / $N}]
@@ -44,30 +42,30 @@ set kSpr [expr {$kSprOne / $N}]
 set Esleeve 200000.0
 set Lsleeve [expr {($hSprOne - $dSprPreOne) * $N}]
 set fysleeve 350.0
-set Asleeve [expr {$targetYieldForce / $fysleeve}]
+set Asleeve [expr {5 * $targetYieldForce / $fysleeve}]
 set ksleeve [expr {$Esleeve * $Asleeve / $Lsleeve}]
 set Dopen [expr {$Fpre / $ksleeve}]
 set eopen [expr {$Dopen / $braceLength}]
 set ecomp [expr {($Dopen + $dSprEff) / $braceLength}]
 
-uniaxialMaterial Ratchet 30011 [expr {$CkRS * $EsEff}] [expr {$dFT / $braceLength}]
-uniaxialMaterial Elastic 30012 [expr {$Es / $bflpRegularizationFactor}]
+uniaxialMaterial Ratchet 30011 [expr {$CkRS * $EsEff}] [expr {$dFT / $braceLength}] 2
+uniaxialMaterial Elastic 30012 [expr {$Es / 10000.0}]
 uniaxialMaterial Parallel 30013 30011 30012
-uniaxialMaterial ElasticPPGap 30014 [expr {$Es * $bflpPenaltyFactor}] [expr {-$fuS * $bflpPenaltyFactor}] [expr {-$dReserve / $braceLength}]
+uniaxialMaterial ElasticPPGap 30014 [expr {$Es * 10000.0}] [expr {-$fuS * 10000.0}] [expr {-$dReserve / $braceLength}]
 uniaxialMaterial Parallel 30015 30013 30014
 uniaxialMaterial ReinforcingSteel 30016 $fyS $fuS $EsEff [expr {$hS * $EsEff}] [expr {$eshS * $SRatio}] [expr {$euS * $SRatio}]
 uniaxialMaterial Series 30017 30015 30016
-uniaxialMaterial ElasticPPGap 30018 [expr {$Es * $bflpPenaltyFactor}] [expr {-$fuS * $bflpPenaltyFactor}] 0.0
+uniaxialMaterial ElasticPPGap 30018 [expr {$Es * 10000.0}] [expr {-$fuS * 10000.0}] 0.0
 uniaxialMaterial Parallel 30019 30017 30018
 
-uniaxialMaterial ElasticPPGap 30020 [expr {$Es * $bflpPenaltyFactor}] [expr {$fuS * $bflpPenaltyFactor}] 0.0
-set sprStrains [list [expr {-1.0}] [expr {-$ecomp}] [expr {-$eopen}] 0.0]
-set sprStresses [list [expr {-2 * $FuSpr / $yieldArea}] [expr {-$FuSpr / $yieldArea}] [expr {-$Fpre / $yieldArea}] 0.0]
+# uniaxialMaterial ElasticPPGap 30020 [expr {$Es * 10000.0}] [expr {$fuS * 10000.0}] 0.0
+set sprStrains [list [expr {-1.0}] [expr {-$ecomp}] [expr {-$eopen}] 0.0 1.0]
+set sprStresses [list [expr {-2 * $FuSpr / $yieldArea}] [expr {-$FuSpr / $yieldArea}] [expr {-$Fpre / $yieldArea}] 0.0 [expr {$ksleeve * $braceLength / $yieldArea}]]
 uniaxialMaterial ElasticMultiLinear 30021 -strain {*}$sprStrains -stress {*}$sprStresses
-uniaxialMaterial Parallel 30022 30021 30020
+# uniaxialMaterial Parallel 30022 30021 30020
 # uniaxialMaterial ElasticPPGap 30023 [expr {$Es * 10000.0}] [expr {-$fuS * 10000.0}] [expr {-$ecomp}]
 # uniaxialMaterial Parallel 30024 30022 30023
 
-uniaxialMaterial Series 30010 30019 30022
+uniaxialMaterial Series 30010 30019 30021
 set area $yieldArea
 puts "bflp.tcl loaded"

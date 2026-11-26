@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import argparse
+import shutil
 from collections import defaultdict
 from pathlib import Path
 
@@ -135,6 +136,8 @@ def plot_brace_hysteresis(case_name: str = CASE_NAME, output_root: Path = OUTPUT
     output_path = output_root / case_name / "brace_hysteresis.png"
     fig.savefig(output_path, dpi=180)
     plt.close(fig)
+    # Keep the familiar top-level image identical to the per-case figure.
+    shutil.copyfile(output_path, output_root / f"{case_name}.png")
     if case_name == "bflp":
         plot_bflp_branches(output_root / case_name, x_axis, y_ticks=y_ticks)
     return output_path

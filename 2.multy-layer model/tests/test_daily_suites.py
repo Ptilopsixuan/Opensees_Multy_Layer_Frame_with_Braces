@@ -86,11 +86,23 @@ class DailySuitesTest(unittest.TestCase):
     @unittest.skipUnless((PY.parents[1] / 'OpenSeesChuckv2.exe').is_file(), 'OpenSees executable is required')
     def test_kobe_short_run_builds_all_fifteen_cases_and_visual_report(self):
         with tempfile.TemporaryDirectory() as folder:
-            payload = self.run_short('run_kobe.py', Path(folder)/'kobe')
+            payload = self.run_short('run_kobe.py', Path(folder)/'kobe', '--gal', '110', '300', '510')
             self.assertEqual(len(payload['rows']), 15)
             self.assertEqual({r['status'] for r in payload['rows']}, {'completed'})
             self.assertEqual({round(r['pga_gal']) for r in payload['rows']}, {110, 300, 510})
             self.assertTrue(all(abs(r['response_end_s']-0.04)<1e-6 for r in payload['rows']))
+
+    @unittest.skipUnless((PY.parents[1] / 'OpenSeesChuckv2.exe').is_file(), 'OpenSees executable is required')
+    def test_kobe_custom_pga_with_unicode_output_and_visual_report(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)/'Kobe 自选强度'
+            payload = self.run_short('run_kobe.py', output, '--gal', '620')
+            self.assertEqual(len(payload['rows']), 5)
+            self.assertEqual({r['status'] for r in payload['rows']}, {'completed'})
+            self.assertTrue(all(abs(r['pga_gal']-620)<1e-8 for r in payload['rows']))
+            self.assertTrue(all(abs(r['response_end_s']-0.04)<1e-6 for r in payload['rows']))
+            for process in (output/'data/cases').rglob('process.json'):
+                self.assertEqual(len(json.loads(process.read_text())['attempts']), 1)
 
     @unittest.skipUnless((PY.parents[1] / 'OpenSeesChuckv2.exe').is_file(), 'OpenSees executable is required')
     def test_batch_short_run_uses_three_records_at_one_pga(self):

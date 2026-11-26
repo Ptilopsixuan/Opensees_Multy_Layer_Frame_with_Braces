@@ -14,7 +14,9 @@ python "1.brace hysteresis/PY/run.py"
 
 默认单根支撑屈服力为 `700000 N`，可修改 `run.py` 中的 `DEFAULT_YIELD_FORCE`。加载制度为 ±0.5%、±1%、±1.5%、±2%、±2.5%、±3% 层间位移角，每级一次循环；本算例不施加重力。
 
-BFLP Series 计算优先采用 `NewtonLineSearch -type Bisection`，在棘轮和套筒刚度切换时进行二分线搜索，收敛容差为 `1e-7`，最大步长为 `0.25 mm`。预压力比例 `lambdaF = 0.05` 对应默认屈服力下的 `Fpre = 35000 N`。
+五种支撑统一使用 `4.analysis.tcl` 中的位移步长设置：最大步长 `maxStepMm = 1.0 mm`，不收敛时逐次减半，缩步下限 `minStepMm = 0.02 mm`。TSC 在正负位移之间额外设置零位移目标以记录复位折点，因此相同步长下实际步数仍可能略有差别。两项步长限制均写入各算例的 `status.csv`。
+
+BFLP Series 计算优先采用 `NewtonLineSearch -type Bisection`，在棘轮和套筒刚度切换时进行二分线搜索，收敛容差为 `1e-7`。预压力比例 `lambdaF = 0.05` 对应默认屈服力下的 `Fpre = 35000 N`。
 
 LPSC、BFLP 与多层模型统一采用 `FuSpr = 2 × Fpre`，由每根支撑的预压力自动计算碟簧最大力，不再单独设置固定力值。默认屈服力 `700000 N` 时，两者均为 `FuSpr = 70000 N`；修改屈服力或预压力比例后同步更新，碟簧刚度和材料应力点使用该计算值。
 
@@ -45,7 +47,7 @@ LPSC、BFLP 与多层模型统一采用 `FuSpr = 2 × Fpre`，由每根支撑的
 
 ## 输出
 
-默认运行完成后，`output` 顶层包含 **5 个结果文件夹和 3 张图片**：
+默认运行完成后，`output` 顶层包含 **5 个结果文件夹和 8 张图片**：
 
 ```text
 output/
@@ -54,12 +56,19 @@ output/
 ├── tsc/
 ├── lpsc/
 ├── bflp/
+├── brb.png                              # 与 brb/brace_hysteresis.png 同步的副本
+├── csc.png
+├── tsc.png
+├── lpsc.png
+├── bflp.png
 ├── brace_hysteresis_comparison.png       # 五种支撑的滞回曲线对比
 ├── frame_geometry_single_diagonal.png    # BRB、CSC、TSC、LPSC 共用的单斜撑布置
 └── frame_geometry_bflp.png               # BFLP 交叉撑布置
 ```
 
 各支撑文件夹保存响应数据、该支撑的滞回图、`status.csv` 完成状态、`input.json` 输入参数、`opensees.log` 日志和 `source_snapshot/` Tcl 快照。`frame_nodes.csv`、`frame_elements.csv` 用于框架绘图，`loading_targets.csv` 记录本次加载目标。
+
+每次生成单独滞回图时，同时更新顶层对应的 `<支撑>.png`，两处图片内容完全相同。单图与对比图共用同一 CSV 读取函数及横轴设置，避免顶层遗留旧图造成误比较。
 
 BFLP 显式网络、两种方法的对比程序及归档前的结果已移到 [archive/bflp_explicit](archive/bflp_explicit/README.md)，可以从归档目录独立运行。当前入口不再执行方法对比。
 

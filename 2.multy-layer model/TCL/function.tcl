@@ -64,20 +64,26 @@ proc writeBraceState {path tags} {
 proc initializeAnalysisOutput {} {
     global outputDir solverLog statusFile numberingFile usedTags
     file mkdir $outputDir
+    # OpenSees 3.0 native streams cannot reliably open Unicode absolute paths.
+    # Keep their filenames relative; Tcl handles the Unicode directory change.
+    cd $outputDir
+    set outputDir .
     set solverLog [file join $outputDir solver_messages.log]
     logFile $solverLog
     set statusFile [open [file join $outputDir status.csv] w]
+    fconfigure $statusFile -encoding utf-8
     csvRow $statusFile {key value}
     csvRow $statusFile {status running}
     flush $statusFile
     set numberingFile [open [file join $outputDir numbering.csv] w]
+    fconfigure $numberingFile -encoding utf-8
     csvRow $numberingFile {category tag owner role details}
     array set usedTags {}
 }
 
 proc writeAnalysisInfo {sourcePeakG targetPgaGal} {
     global statusFile groundScale g analysisDt testTolerance maxIterations
-    global baseRotationFixed gravityBaseRotationFixed braceInstallAfterGravity braceType bflp
+    global baseRotationFixed gravityBaseRotationFixed braceInstallAfterGravity braceType
     if {$targetPgaGal >= 0} {
         csvRow $statusFile [list target_pga_gal $targetPgaGal]
     }
@@ -100,8 +106,8 @@ proc writeAnalysisInfo {sourcePeakG targetPgaGal} {
         csvRow $statusFile {bflp_formulation series}
         csvRow $statusFile {bflp_trusses_per_brace 1}
         csvRow $statusFile {bflp_solver_policy line_search_last_successful_retry}
-        csvRow $statusFile [list bflp_penalty_factor $bflp(penaltyFactor)]
-        csvRow $statusFile [list bflp_regularization_factor $bflp(regularizationFactor)]
+        csvRow $statusFile {bflp_penalty_factor 10000.0}
+        csvRow $statusFile {bflp_regularization_factor 10000.0}
         csvRow $statusFile {brace_material_source bflp_tcl}
     }
 }
@@ -310,9 +316,6 @@ proc validateParameters {{includeGroundMotion 0}} {
         if {[set ::$name] ni {0 1}} {error "$name must be 0 or 1"}
     }
     if {![string is integer -strict $::maxIterations] || $::maxIterations < 1} {error "maxIterations must be a positive integer"}
-    foreach name {penaltyFactor regularizationFactor} {
-        if {$::bflp($name) <= 0} {error "bflp($name) must be positive"}
-    }
     foreach name {analysisTimeStep gravityTestTolerance testTolerance minAnalysisDt} {
         if {[set ::$name] <= 0} {error "$name must be positive"}
     }

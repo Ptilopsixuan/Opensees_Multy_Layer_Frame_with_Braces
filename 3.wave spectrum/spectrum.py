@@ -1,6 +1,6 @@
 """读取单条 AT2，计算并绘制加速度时程及 PSA 反应谱。
 
-直接运行使用下方参数，也可通过命令行指定记录、调幅系数和阻尼比。
+直接运行使用下方参数，也可通过命令行指定记录、目标 PGA、调幅系数和阻尼比。
 response_spectrum 返回 (Sa, PSA)，绘图及设计谱比较使用 PSA，单位与输入一致。
 """
 from __future__ import annotations
@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # ================== 参数 ==================
 RECORD = "waves/RSN1118_KOBE_TDO000.AT2"
 SCALE_FACTOR = 1.0
+TARGET_PGA_GAL = 620.0  # 目标 PGA（gal）；None 表示使用 SCALE_FACTOR。
+GRAVITY_GAL = 981.6     # 1 g = 981.6 gal，与多层模型 g=9816 mm/s² 一致。
 DAMPING = code_spec.ZAT
 MAX_PERIOD = 6.0
 PERIOD_STEP = 0.01
@@ -141,24 +143,51 @@ def response_spectrum(acceleration, dt, periods, damping=DAMPING, max_step=0.005
     return _response_kernel(acceleration, dt, periods, damping, max_step)
 
 
+def scale_acceleration(
+    acceleration,
+    *,
+    scale_factor: float = SCALE_FACTOR,
+    target_pga_gal: float | None = TARGET_PGA_GAL,
+) -> tuple[np.ndarray, float]:
+    """目标 PGA 优先；为 None 时使用倍率。返回以 g 为单位的记录和实际倍率。"""
+    acceleration = np.asarray(acceleration, dtype=float)
+    if not np.isfinite(scale_factor) or scale_factor <= 0:
+        raise ValueError("调幅系数必须为有限正数。")
+    if target_pga_gal is not None:
+        if not np.isfinite(target_pga_gal) or target_pga_gal <= 0:
+            raise ValueError("目标 PGA 必须为有限正数，单位 gal。")
+        peak = float(np.max(np.abs(acceleration)))
+        if peak == 0:
+            raise ValueError("零加速度记录不能调幅到指定 PGA。")
+        scale_factor = target_pga_gal / (peak * GRAVITY_GAL)
+    return acceleration * scale_factor, scale_factor
+
+
 def plot_spectrum(
     file_path: str | Path = RECORD,
     *,
     scale_factor: float = SCALE_FACTOR,
+    target_pga_gal: float | None = TARGET_PGA_GAL,
     damping: float = DAMPING,
     max_period: float = MAX_PERIOD,
     period_step: float = PERIOD_STEP,
     output: str | Path | None = None,
 ) -> Path:
-    """绘制同一调幅记录的加速度时程和 PSA 反应谱。"""
+    """绘制调幅记录的时程、PSA 和相同阻尼比的规范谱；目标 PGA 优先。"""
     for name, value in (("调幅系数", scale_factor), ("最大周期", max_period), ("周期步长", period_step)):
         if not np.isfinite(value) or value <= 0:
             raise ValueError(f"{name}必须为有限正数。")
     path = _resolve_record_path(file_path)
     acceleration, dt = read_at2_record(path)
-    acceleration = acceleration * scale_factor
+    acceleration, scale_factor = scale_acceleration(
+        acceleration, scale_factor=scale_factor, target_pga_gal=target_pga_gal,
+    )
+    pga_g = float(np.max(np.abs(acceleration)))
     periods = np.r_[np.arange(0, max_period, period_step), max_period]
     _, psa = response_spectrum(acceleration, dt, periods, damping)
+    design = code_spec.design_response_spectrum(
+        periods, Tg=code_spec.T_G, zeta=damping, alpha_max=code_spec.ALPHA_MAX,
+    )
     time = np.arange(acceleration.size) * dt
 
     fig, axes = plt.subplots(2, 1, figsize=(10, 8))
@@ -166,11 +195,14 @@ def plot_spectrum(
     axes[0].set(title=f"Ground Motion Time History: {path.name}",
                 xlabel="Time (s)", ylabel="Acceleration (g)", xlim=(0, time[-1]))
     axes[0].text(0.98, 0.98,
-                 f"SF={scale_factor:g}; PGA={np.max(np.abs(acceleration)):.4g} g",
+                 f"SF={scale_factor:.6g}; PGA={pga_g * GRAVITY_GAL:g} gal ({pga_g:.4g} g)",
                  transform=axes[0].transAxes, ha="right", va="top")
-    axes[1].plot(periods, psa, color="#4477aa", linewidth=1.2)
-    axes[1].set(title=f"PSA Response Spectrum (damping={damping:.1%})",
+    axes[1].plot(periods, psa, color="#4477aa", linewidth=1.2, label="Ground-motion PSA")
+    axes[1].plot(periods, design, "k--", linewidth=1.8, label="Design spectrum")
+    axes[1].set(title=(f"PSA and Design Spectrum (damping={damping:.1%})\n"
+                       f"Tg={code_spec.T_G:.2f} s, alpha_max={code_spec.ALPHA_MAX:g}"),
                 xlabel="Period T (s)", ylabel="PSA (g)", xlim=(0, max_period), ylim=(0, None))
+    axes[1].legend()
     for ax in axes:
         ax.grid(True, linestyle="--", alpha=0.3)
     fig.tight_layout()
@@ -186,14 +218,19 @@ def plot_spectrum(
 def main() -> int:
     parser = argparse.ArgumentParser(description="绘制单条 AT2 的时程和 PSA 反应谱")
     parser.add_argument("record", nargs="?", default=RECORD, help="AT2 文件路径")
-    parser.add_argument("--scale-factor", type=float, default=SCALE_FACTOR, help="调幅系数")
+    scaling = parser.add_mutually_exclusive_group()
+    scaling.add_argument("--scale-factor", type=float, help="使用倍率调幅，覆盖参数区的目标 PGA")
+    scaling.add_argument("--pga-gal", "--gal", type=float, default=TARGET_PGA_GAL,
+                         help="目标 PGA，单位 gal；默认使用参数区设置")
     parser.add_argument("--damping", type=float, default=DAMPING, help="阻尼比，例如 0.05")
     parser.add_argument("--max-period", type=float, default=MAX_PERIOD, help="最大周期 (s)")
     parser.add_argument("--period-step", type=float, default=PERIOD_STEP, help="周期步长 (s)")
     parser.add_argument("--output", type=Path, default=None, help="输出图片路径")
     args = parser.parse_args()
     try:
-        plot_spectrum(args.record, scale_factor=args.scale_factor, damping=args.damping,
+        plot_spectrum(args.record,
+                      scale_factor=SCALE_FACTOR if args.scale_factor is None else args.scale_factor,
+                      target_pga_gal=args.pga_gal if args.scale_factor is None else None, damping=args.damping,
                       max_period=args.max_period, period_step=args.period_step, output=args.output)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

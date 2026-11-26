@@ -6,9 +6,11 @@
 
 在编辑器中打开 **PY/run_kobe.py**，直接点击“运行 Python 文件”。常用设置位于顶部 `SETTINGS`，无需传入命令行参数。
 
-固定使用 `waves/RSN1118_KOBE_TDO000.AT2`，计算 **110、300、510 gal × BRB、CSC、TSC、LPSC、BFLP = 15 工况**。新增其他波不会改变这个案例。
+固定使用 `waves/RSN1118_KOBE_TDO000.AT2`，按 `SETTINGS.levels` 中的目标 PGA 计算五类支撑。`levels=(620,)` 只计算 620 gal；`levels=(110, 300, 510, 620)` 计算四档、共 20 工况。单档元组末尾的逗号需要保留。新增其他波不会改变这个案例。
 
 结果在 `output/01_Kobe三水准/查看结果.html`。当前 Kobe 记录全长 139.99 s，随后自由振动 30 s。
+
+命令行也可用 `python "2.multy-layer model/PY/run_kobe.py" --gal 620` 临时覆盖强度，或用 `--gal 110 300 510 620` 选择多档。各档数值结果保存在 `data/cases/<强度>gal/`；报告展示本次所选工况。旧版 OpenSees 的中文路径兼容由 Tcl 入口处理，允许结果目录保留中文名称。
 
 ## 2. 按 PEER 最终系数批量分析
 
@@ -127,7 +129,7 @@ python "2.multy-layer model/PY/plot_wave_time_history.py" --wave-dir "D:/motions
 
 LPSC、BFLP 的碟簧最大力统一按每根支撑计算：`Fpre = preRatio × Fy`、`FuSpr = 2 × Fpre`。`FuSpr` 是派生值，不再在参数数组中单独设置固定力值；修改各层屈服力或 `preRatio` 后，碟簧刚度与材料应力点自动同步。单层滞回模型采用相同规则。当前首层 `Fy = 1462500 N`、`preRatio = 0.05`，对应 `Fpre = 73125 N`、`FuSpr = 146250 N`。
 
-BFLP 采用原来的 ElasticPPGap、Ratchet、ReinforcingSteel 和碟簧材料串并联装配，每根物理支撑只创建一个 truss，每层两根交叉支撑，共 18 个 truss。多层模型只保留此串并联材料实现，状态记录中的 `bflp_formulation` 固定为 `series`。多层模型的 ElasticPPGap 罚刚度系数和弹性正则化分母当前均为 `100`，单层滞回模型的对应系数为 `10000`。五类支撑统一由 `braceInstallAfterGravity` 控制安装阶段：当前值 `1`，先由框架承担重力，再安装支撑核心；设为 `0` 时，所有支撑均在重力加载前安装。实际阶段写入各算例状态和对比清单。
+BFLP 采用原来的 ElasticPPGap、Ratchet、ReinforcingSteel 和碟簧材料串并联装配，每根物理支撑只创建一个 truss，每层两根交叉支撑，共 18 个 truss。多层模型只保留此串并联材料实现，状态记录中的 `bflp_formulation` 固定为 `series`。BFLP 的 ElasticPPGap 刚度和强度固定乘 `10000.0`，辅助弹性刚度固定为 `E/10000.0`；LPSC 的两处辅助弹性刚度和 ElasticBilin 第二段刚度分别固定为 `E/10000.0`、`EPT/10000.0`，均参照单层模型直接写在材料过程中。BFLP 数值系数不再作为参数数组配置项，状态文件仅记录其固定值。五类支撑统一由 `braceInstallAfterGravity` 控制安装阶段：当前值 `1`，先由框架承担重力，再安装支撑核心；设为 `0` 时，所有支撑均在重力加载前安装。实际阶段写入各算例状态和对比清单。
 
 本次 `FuSpr` 联动更新通过了 36 项回归检查，包括 OpenSees 建模、重力、模态、短时程，以及九层各根支撑的碟簧材料应力点核对。重力后安装测试显式设置 `braceInstallAfterGravity=1`；重力前安装开关的回归测试采用默认重力的 1%。单层 LPSC、BFLP 的完整往复加载也已通过。整批 PEER 完整时程尚未重算，需重新运行计算入口更新正式结果。
 
