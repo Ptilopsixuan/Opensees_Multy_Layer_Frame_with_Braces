@@ -71,8 +71,59 @@ def story_statistics(context, profiles, rows, *, require_full_group=True):
     return statistics, omitted
 
 
+def plot_record_envelopes(output, context, profiles, statistics, *, metrics=('peak', 'residual')):
+    """Plot individual records and story-wise median/84th-percentile envelopes."""
+    directory = output / '01_结构响应'
+    directory.mkdir(parents=True, exist_ok=True)
+    assets = []
+    labels = {'peak': ('层间位移角', '位移角响应'),
+              'residual': ('残余位移角', '残余位移角响应')}
+    with plt.rc_context({'font.sans-serif': ['Microsoft YaHei', 'SimHei', 'DejaVu Sans'],
+                         'axes.unicode_minus': False, 'font.size': 11}):
+        for brace in context['braces']:
+            for metric in metrics:
+                label, title = labels[metric]
+                fig, axes = plt.subplots(1, len(context['levels']), squeeze=False,
+                                         figsize=(11 * len(context['levels']), 8), layout='constrained')
+                for ax, level in zip(axes[0], context['levels']):
+                    profile = sorted((p for p in statistics if p['pga_gal'] == level and p['brace'] == brace),
+                                     key=lambda p: p['story'])
+                    stories = [p['story'] for p in profile]
+                    if profile:
+                        selected = [p for p in profiles if p['brace'] == brace and p['status'] == 'completed'
+                                    and (context['mode'] == 'peer' or np.isclose(float(p['pga_gal']), level))]
+                        by_wave = {}
+                        for p in selected:
+                            by_wave.setdefault(p['wave'], {})[int(p['story'])] = float(p[f'{metric}_drift_percent'])
+                        for wave in sorted(by_wave):
+                            ax.plot([by_wave[wave][s] for s in stories], stories,
+                                    color='#888888', alpha=0.6, linewidth=0.65)
+                        ax.plot([p[f'median_{metric}_drift_percent'] for p in profile], stories,
+                                color='red', linewidth=2.8, label='中位值')
+                        ax.plot([p[f'p84_{metric}_drift_percent'] for p in profile], stories,
+                                color='blue', linewidth=2.8, label='84%包络值')
+                        ax.legend(loc='upper right', fontsize=12)
+                        note = f"已完成地震动：{profile[0]['complete_records']} 条"
+                    else:
+                        note = '完整波组不足，未计算统计曲线'
+                    ax.text(.99, .02, note, ha='right', va='bottom', transform=ax.transAxes, color='#555555')
+                    ax.set_title(brace.upper() + ' ' + title + ('' if context['mode'] == 'peer' else f' | {level:g} gal'))
+                    ax.set(xlabel=label + ' (%)', ylabel='楼层', xlim=(0, None))
+                    if stories:
+                        ax.set(yticks=stories, ylim=(0.6, max(stories) + 0.4))
+                    ax.grid(alpha=0.22)
+                path = directory / f'{brace.upper()}_{label}_所有地震动_中位值_84包络.png'
+                fig.savefig(path, dpi=180)
+                plt.close(fig)
+                asset_title = brace.upper() + (' · 残余位移角' if metric == 'residual' else '')
+                assets.append(dict(src=path.relative_to(output).as_posix(), kind='统计对比',
+                                   title=asset_title + ' · 所有地震动、中位值与84%包络',
+                                   level=None, wave='', brace=brace, stopped=False))
+    return assets
+
+
 def plot_statistics(output, context, profiles, statistics, omitted, *, completed_only=False):
-    """Match the median overview and five record-envelope figures in 无重力."""
+    """Render median overviews and per-brace peak/residual record envelopes."""
     directory = output / '01_结构响应'
     directory.mkdir(parents=True, exist_ok=True)
     assets = []
@@ -120,34 +171,7 @@ def plot_statistics(output, context, profiles, statistics, omitted, *, completed
         fig.suptitle(f"{len(context['braces'])}类支撑 | {len(context['waves'])} 条完整工况的中位值", fontsize=15)
         save(fig, directory / '响应总览_中位数.png', '层间响应总览 · 中位数')
 
-        for brace in context['braces']:
-            fig, axes = plt.subplots(1, len(context['levels']), squeeze=False,
-                                     figsize=(11 * len(context['levels']), 8), layout='constrained')
-            for ax, level in zip(axes[0], context['levels']):
-                profile = [p for p in statistics if p['pga_gal'] == level and p['brace'] == brace]
-                stories = [p['story'] for p in profile]
-                if profile:
-                    selected = [p for p in profiles if p['brace'] == brace and p['status'] == 'completed'
-                                and (context['mode'] == 'peer' or np.isclose(float(p['pga_gal']), level))]
-                    by_wave = {}
-                    for p in selected:
-                        by_wave.setdefault(p['wave'], {})[int(p['story'])] = float(p['peak_drift_percent'])
-                    for wave in sorted(by_wave):
-                        ax.plot([by_wave[wave][s] for s in stories], stories,
-                                color='#888888', alpha=0.6, linewidth=0.65)
-                    ax.plot([p['median_peak_drift_percent'] for p in profile], stories,
-                            color='red', linewidth=2.8, label='中位值')
-                    ax.plot([p['p84_peak_drift_percent'] for p in profile], stories,
-                            color='blue', linewidth=2.8, label='84%包络值')
-                    ax.legend(loc='upper right', fontsize=12)
-                    note = f"已完成地震动：{profile[0]['complete_records']} 条"
-                else:
-                    note = '完整波组不足，未计算统计曲线'
-                ax.text(.99, .02, note, ha='right', va='bottom', transform=ax.transAxes, color='#555555')
-                ax.set_title(brace.upper() + ' 位移角响应' + ('' if context['mode'] == 'peer' else f' | {level:g} gal'))
-                decorate(ax, '层间位移角 (%)', stories)
-            save(fig, directory / f'{brace.upper()}_层间位移角_所有地震动_中位值_84包络.png',
-                 f'{brace.upper()} · 所有地震动、中位值与84%包络', brace)
+    assets += plot_record_envelopes(output, context, profiles, statistics)
     return assets
 
 
