@@ -1,7 +1,8 @@
 # ==================================================
 # ==================== Section =====================
 # ==================================================
-proc hShapeProps {depth width tf tw} {
+# H x B x tw x tf (mm): tw = web thickness, tf = flange thickness.
+proc hShapeProps {depth width tw tf} {
     set area [expr {2.0 * $width * $tf + $tw * ($depth - 2.0 * $tf)}]
     set inertia [expr {
         2.0 * $width * $tf * pow($depth / 2.0 - $tf / 2.0, 2)

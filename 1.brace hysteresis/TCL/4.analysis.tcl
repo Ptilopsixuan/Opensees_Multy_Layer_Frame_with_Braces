@@ -3,7 +3,6 @@ if {[llength $argv] >= 1} {
 } else {
     set braceType "brb"
 }
-
 if {[llength $argv] >= 2} {
     set targetYieldForce [lindex $argv 1]
 } else {
@@ -37,14 +36,7 @@ puts $statusFile "max_step_mm,$maxStepMm"
 puts $statusFile "min_step_mm,$minStepMm"
 
 flush $statusFile
-# Analysis
-constraints Transformation
-numberer RCM
-system BandGeneral
-test NormDispIncr $testTolerance $maxIterations
-algorithm Newton
-integrator DisplacementControl $controlNode $controlDof $maxStepMm
-analysis Static
+
 # Initialization
 set globalFile [open [file join $outputDir global_force_displacement.csv] w]
 set braceFile [open [file join $outputDir brace_force_displacement.csv] w]
@@ -59,25 +51,26 @@ if {$braceType eq "bflp"} {
     set bflpLateralFile [open [file join $outputDir bflp_combined_hysteresis.csv] w]
     puts $bflpLateralFile "step,story_displacement_mm,projected_resistance_N"
 }
+
 # step 0, initial state
 writeAnalysisResponseRows $globalFile $braceFile $step $controlNode $controlDof $braceType $braceLength
 # cyclicTargets see function.tcl
 set targets [cyclicTargets $frameHeight $driftLevels $cyclesPerLevel]
-if {$braceType eq "tsc"} {
-    # Commit an actual equilibrium at zero when crossing between signs. This
-    # resolves the sharp recentering corner in the recorded curve.
-    set zeroCrossingTargets {}
-    foreach target $targets {
-        if {$target < 0.0} {lappend zeroCrossingTargets 0.0}
-        lappend zeroCrossingTargets $target
-    }
-    set targets $zeroCrossingTargets
-}
-puts "Cyclic targets: $targets"
 set targetsFile [open [file join $outputDir loading_targets.csv] w]
+puts "Cyclic targets: $targets"
 puts $targetsFile "target_displacement_mm"
 foreach target $targets {puts $targetsFile $target}
 close $targetsFile
+
+# Analysis
+constraints Transformation
+numberer RCM
+system BandGeneral
+test NormDispIncr $testTolerance $maxIterations
+algorithm Newton
+integrator DisplacementControl $controlNode $controlDof $maxStepMm
+analysis Static
+
 foreach target $targets {
     while {1} {
         set current [nodeDisp $controlNode $controlDof]

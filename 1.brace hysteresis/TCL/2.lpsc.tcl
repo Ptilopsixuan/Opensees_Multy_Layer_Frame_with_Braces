@@ -1,11 +1,15 @@
 source [file join [file dirname [file normalize [info script]]] "1.frame.tcl"]
-
 # Parameters 10.14006/j.jzjgxb.2024.0207 Table 3|P6
+
+# ======================================================================
+# ============================== Parameters ============================
+# ======================================================================
 # set lambdaF [expr {30000.0 / $targetYieldForce}]
 set lambdaF 0.05
 set deltaSC 0.025
 set CkRS 3.0
 set dFT 3
+# ======================================================================
 
 # ED
 set fyS 212.0
@@ -19,6 +23,7 @@ set SRatio [expr 0.7 / (1 + $euS)]
 set lS [expr {$braceLength * $SRatio}]
 # This yieldArea won't be used. This theoretical area is a little larger than the used AS.
 set yieldArea [expr {$targetYieldForce / $fyS}]
+
 # PT
 set fyPT 785.0
 set fuPT 980.0
@@ -27,9 +32,9 @@ set euPT 0.09
 set eyPT [expr {$fyPT / $EPT}]
 set PTRatio 0.75
 set lPT [expr {$braceLength * $PTRatio}]
+
 # Spr
 set Fpre [expr {$lambdaF * $targetYieldForce}]
-# Same per-brace rule as the multi-story model.
 set FuSpr [expr {2.0 * $Fpre}]
 set dSprPreOne 1.44
 set dSprAllOne 3.6
@@ -40,10 +45,12 @@ set N [expr {ceil(($deltaSC * $h * cos($braceAngle) - $eyPT * $lPT) / $dSprEffOn
 set dSprEff [expr {$dSprEffOne * $N}]
 set dSprPre [expr {$dSprPreOne * $N}]
 set kSpr [expr {$kSprOne / $N}]
+
 # PT
 set dPTPre [expr {$dSprEff + $eyPT * $lPT - $deltaSC * $h * cos($braceAngle)}]
 set kPT [expr {$Fpre / $dPTPre}]
 set APT [expr {$kPT * $lPT / $EPT}]
+
 # Total
 set k1 [expr {($targetYieldForce - $Fpre) / $eyS / $lS * $CkRS / ($CkRS + 1.0)}]
 set k3 [expr {$kPT * $kSpr / ($kPT + $kSpr)}]

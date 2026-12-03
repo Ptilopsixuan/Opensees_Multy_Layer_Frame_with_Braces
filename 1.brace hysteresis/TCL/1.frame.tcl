@@ -10,16 +10,16 @@ set frameHeight 5490.0
 set frameWidth 9140.0
 set rigidLength 400.0
 set frameElasticModulus 200000.0
-# column
+# column: H x B x tw x tf (mm)
 set columnDepth 386.0
 set columnWidth 399.0
-set columnTf 33.3
 set columnTw 21.1
-# beam
+set columnTf 33.3
+# beam: H x B x tw x tf (mm)
 set beamDepth 406.0
 set beamWidth 178.0
-set beamTf 12.8
 set beamTw 7.7
+set beamTf 12.8
 # square brace
 set rigidTubeWidth 228.6
 set rigidTubeThickness 14.8
@@ -68,8 +68,8 @@ geomTransf Linear 3
 # ==================== Sections ====================
 # ==================================================
 # hShapeProps & tubeProps see function.tcl
-lassign [hShapeProps $columnDepth $columnWidth $columnTf $columnTw] columnArea columnInertia
-lassign [hShapeProps $beamDepth $beamWidth $beamTf $beamTw] beamArea beamInertia
+lassign [hShapeProps $columnDepth $columnWidth $columnTw $columnTf] columnArea columnInertia
+lassign [hShapeProps $beamDepth $beamWidth $beamTw $beamTf] beamArea beamInertia
 lassign [tubeProps $rigidTubeWidth $rigidTubeThickness] rigidBraceArea rigidBraceInertia
 set columnSegments {
     {1001 101 102 column-rigid 10.0}

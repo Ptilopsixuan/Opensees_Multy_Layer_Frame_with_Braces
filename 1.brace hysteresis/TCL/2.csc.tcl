@@ -1,7 +1,8 @@
 source [file join [file dirname [file normalize [info script]]] "1.frame.tcl"]
-
+# refer to 10.1002/eqe.3463
 # brace material; assume area = 1
-# 10.14006/j.jzjgxb.2024.0207 Table 3
+
+# 10.1002/eqe.3463 Table 3
 set fy 288.0
 set ES 208000.0
 set k1Factor 3

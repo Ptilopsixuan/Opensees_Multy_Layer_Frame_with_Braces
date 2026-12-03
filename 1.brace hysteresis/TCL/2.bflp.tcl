@@ -1,14 +1,16 @@
 source [file join [file dirname [file normalize [info script]]] "1.frame.tcl"]
-
-# BFLP uses Series/Parallel materials in one Truss per physical brace.
-# Numerical coefficients for this single-story example.
+# ======================================================================
+# ============================== Parameters ============================
+# ======================================================================
 # set lambdaF [expr {30000.0 / $targetYieldForce}]
 set lambdaF 0.05
 
 set CkRS 3.0
 set dFT 3
 set deltaSC 0.045
+# ======================================================================
 
+# Dissipation Steel
 set fyS 212.0
 set fuS 438.0
 set Es 197000.0
@@ -18,15 +20,15 @@ set hS 0.011; # Esh / Es
 set euS 0.4
 set yieldArea [expr {$targetYieldForce / $fyS}]
 
+# Ratchet
 set SRatio [expr 1 / (1 + 2 * $euS)]
 set EsEff [expr {$Es / $SRatio}]
 set lS [expr {$braceLength * $SRatio}]
 set dReserve [expr {$euS * $lS}]
 set reserveRatio [expr {$dReserve / $braceLength}]
 
-# Spr
+# Disk Spring
 set Fpre [expr {$lambdaF * $targetYieldForce}]
-# Same per-brace rule as the multi-story model.
 set FuSpr [expr {2.0 * $Fpre}]
 set dSprPreOne 1.44
 set dSprAllOne 3.6
@@ -58,14 +60,15 @@ uniaxialMaterial Series 30017 30015 30016
 uniaxialMaterial ElasticPPGap 30018 [expr {$Es * 10000.0}] [expr {-$fuS * 10000.0}] 0.0
 uniaxialMaterial Parallel 30019 30017 30018
 
-# uniaxialMaterial ElasticPPGap 30020 [expr {$Es * 10000.0}] [expr {$fuS * 10000.0}] 0.0
+# Disk Spring & Sleeve
 set sprStrains [list [expr {-1.0}] [expr {-$ecomp}] [expr {-$eopen}] 0.0 1.0]
 set sprStresses [list [expr {-2 * $FuSpr / $yieldArea}] [expr {-$FuSpr / $yieldArea}] [expr {-$Fpre / $yieldArea}] 0.0 [expr {$ksleeve * $braceLength / $yieldArea}]]
-uniaxialMaterial ElasticMultiLinear 30021 -strain {*}$sprStrains -stress {*}$sprStresses
+uniaxialMaterial ElasticMultiLinear 30020 -strain {*}$sprStrains -stress {*}$sprStresses
+# uniaxialMaterial ElasticPPGap 30021 [expr {$Es * 10000.0}] [expr {$fuS * 10000.0}] 0.0
 # uniaxialMaterial Parallel 30022 30021 30020
 # uniaxialMaterial ElasticPPGap 30023 [expr {$Es * 10000.0}] [expr {-$fuS * 10000.0}] [expr {-$ecomp}]
 # uniaxialMaterial Parallel 30024 30022 30023
 
-uniaxialMaterial Series 30010 30019 30021
+uniaxialMaterial Series 30010 30019 30020
 set area $yieldArea
 puts "bflp.tcl loaded"
