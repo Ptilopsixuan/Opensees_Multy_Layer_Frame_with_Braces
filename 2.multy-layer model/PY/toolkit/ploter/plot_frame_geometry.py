@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import math
 import re
 from collections import defaultdict
@@ -27,6 +26,7 @@ import matplotlib.pyplot as plt
 from matplotlib.transforms import Bbox
 
 
+from toolkit.results import table
 from toolkit.ploter import MODEL_DIR
 NODE_COLOR = "#1763a6"
 ELEMENT_COLOR = "#ad3328"
@@ -47,36 +47,37 @@ class Element:
 
 
 def find_numbering(brace: str) -> Path:
-    """在两个常用输出目录中，选择最近生成的编号文件。"""
-    candidates = []
-    for folder in (MODEL_DIR / "output" / "full_record" / brace,
-                   MODEL_DIR / "output" / brace):
-        candidates.extend(folder.glob("*/numbering.csv"))
-    if candidates:
-        return max(candidates, key=lambda path: path.stat().st_mtime)
-    raise FileNotFoundError(f"没有找到 {brace} 的 numbering.csv，请用 --numbering 指定文件")
+    """在日常批量结果与专项结果中选择最新编号，跳过检查及归档目录。"""
+    output = MODEL_DIR / "output"
+    patterns = (f"{brace}/*/numbering.csv", f"full_record/{brace}/*/numbering.csv",
+                f"*/data/cases/*/{brace}/*/numbering.csv",
+                f"*/*/data/cases/*/{brace}/*/numbering.csv")
+    candidates = [path for pattern in patterns for path in output.glob(pattern)
+                  if not {"_checks", "history", "_历史结果"}.intersection(path.relative_to(output).parts)]
+    if not candidates:
+        raise FileNotFoundError(f"没有找到 {brace} 的 numbering.csv，请用 --numbering 指定文件")
+    return max(candidates, key=lambda path: path.stat().st_mtime)
 
 
 def read_geometry(path: Path) -> tuple[dict[int, Node], dict[int, Element]]:
     """只取实际创建的 node/element；不把 reserved、equalDOF 画成单元。"""
     nodes, elements = {}, {}
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        for row in csv.DictReader(stream):
-            if row["role"].startswith("bflp-internal"):
-                continue
-            tag = int(row["tag"])
-            if row["category"] == "node":
-                coordinates = dict(re.findall(r"([xyz])=([^\s]+)", row["details"]))
-                if abs(float(coordinates["y"])) > 1e-8:
-                    raise ValueError("本脚本用于 X-Z 平面的框架，检测到了非零 Y 坐标")
-                nodes[tag] = Node(float(coordinates["x"]), float(coordinates["z"]),
-                                  int(row["owner"]))
-            elif row["category"] == "element":
-                connection = (re.search(r"physical_nodes=(\d+)\s+(\d+)", row["details"])
-                              or re.search(r"nodes=(\d+)\s+(\d+)", row["details"]))
-                if connection is None:
-                    raise ValueError(f"单元 {tag} 缺少端点信息")
-                elements[tag] = Element(int(connection[1]), int(connection[2]), row["role"])
+    for row in table(path.parent, path.name):
+        if row["role"].startswith("bflp-internal"):
+            continue
+        tag = int(row["tag"])
+        if row["category"] == "node":
+            coordinates = dict(re.findall(r"([xyz])=([^\s]+)", row["details"]))
+            if abs(float(coordinates["y"])) > 1e-8:
+                raise ValueError("本脚本用于 X-Z 平面的框架，检测到了非零 Y 坐标")
+            nodes[tag] = Node(float(coordinates["x"]), float(coordinates["z"]),
+                              int(row["owner"]))
+        elif row["category"] == "element":
+            connection = (re.search(r"physical_nodes=(\d+)\s+(\d+)", row["details"])
+                          or re.search(r"nodes=(\d+)\s+(\d+)", row["details"]))
+            if connection is None:
+                raise ValueError(f"单元 {tag} 缺少端点信息")
+            elements[tag] = Element(int(connection[1]), int(connection[2]), row["role"])
     if not nodes or not elements:
         raise ValueError("没有找到节点和单元，请提供完整的 numbering.csv")
     for tag, element in elements.items():
@@ -215,8 +216,7 @@ def plot_case_geometry(case_dir: Path, brace: str, output_root: Path) -> list[Pa
     """Draw geometry and constraints from this run's successful model export."""
     from toolkit.ploter.plot_frame_constraints import plot_constraints, read_constraints
 
-    with (case_dir / "status.csv").open(encoding="utf-8", newline="") as stream:
-        status = {row["key"]: row["value"] for row in csv.DictReader(stream)}
+    status = {row["key"]: row["value"] for row in table(case_dir, "status.csv")}
     if status.get("status") not in {"completed", "built"}:
         raise ValueError(f"Cannot draw an incomplete model: {case_dir}")
     source = case_dir / "numbering.csv"

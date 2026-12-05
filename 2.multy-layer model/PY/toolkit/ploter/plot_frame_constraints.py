@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import os
 import re
 import shutil
@@ -28,6 +27,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
+from toolkit.results import table
 from toolkit.ploter.plot_frame_geometry import MODEL_DIR, Element, Node, read_geometry
 
 
@@ -92,7 +92,7 @@ class Tie:
 
 def build_snapshot(brace: str, opensees: Path, destination: Path) -> None:
     """在独立临时目录执行当前建模源文件，成功后保存可核对的完整编号清单。"""
-    with tempfile.TemporaryDirectory(prefix="frame-constraints-") as folder:
+    with tempfile.TemporaryDirectory(dir=MODEL_DIR, prefix="frame-constraints-") as folder:
         temporary = Path(folder)
         script = temporary / "snapshot.tcl"
         script.write_text(BUILD_SCRIPT, encoding="utf-8")
@@ -110,25 +110,24 @@ def build_snapshot(brace: str, opensees: Path, destination: Path) -> None:
 
 def read_constraints(path: Path) -> tuple[dict[int, Fix], list[Tie]]:
     fixes, ties = {}, []
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        for row in csv.DictReader(stream):
-            if row["role"].startswith("bflp-internal") or "internal=1" in row["details"]:
-                continue
-            if row["category"] == "fix":
-                node = int(row["tag"])
-                if node in fixes:
-                    raise ValueError(f"节点 {node} 有重复 fix，请先核对建模文件")
-                flags = tuple(map(int, row["details"].split()))
-                if len(flags) != 6 or any(value not in (0, 1) for value in flags):
-                    raise ValueError(f"节点 {node} 的 fix 不是六项 0/1 标志")
-                fixes[node] = Fix(node, int(row["owner"]), row["role"], flags)
-            elif row["category"] == "equalDOF":
-                master = re.fullmatch(r"master=(\d+)", row["role"])
-                dofs = re.fullmatch(r"dofs=([1-6](?:\s+[1-6])*)", row["details"])
-                if master is None or dofs is None:
-                    raise ValueError(f"无法读取 equalDOF：{row}")
-                ties.append(Tie(int(master[1]), int(row["tag"]), int(row["owner"]),
-                                tuple(map(int, dofs[1].split()))))
+    for row in table(path.parent, path.name):
+        if row["role"].startswith("bflp-internal") or "internal=1" in row["details"]:
+            continue
+        if row["category"] == "fix":
+            node = int(row["tag"])
+            if node in fixes:
+                raise ValueError(f"节点 {node} 有重复 fix，请先核对建模文件")
+            flags = tuple(map(int, row["details"].split()))
+            if len(flags) != 6 or any(value not in (0, 1) for value in flags):
+                raise ValueError(f"节点 {node} 的 fix 不是六项 0/1 标志")
+            fixes[node] = Fix(node, int(row["owner"]), row["role"], flags)
+        elif row["category"] == "equalDOF":
+            master = re.fullmatch(r"master=(\d+)", row["role"])
+            dofs = re.fullmatch(r"dofs=([1-6](?:\s+[1-6])*)", row["details"])
+            if master is None or dofs is None:
+                raise ValueError(f"无法读取 equalDOF：{row}")
+            ties.append(Tie(int(master[1]), int(row["tag"]), int(row["owner"]),
+                            tuple(map(int, dofs[1].split()))))
     return fixes, ties
 
 

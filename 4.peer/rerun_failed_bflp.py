@@ -292,9 +292,11 @@ def main(argv=None) -> int:
         saved_state = state_path if state_path.exists() else output/'data/logs/bflp_six_rerun_state.json'
         state = json.loads(saved_state.read_text(encoding='utf-8'))
         refresh_report(output, state['results'], state['analysis_dt_s'])
-        state.update(phase='completed', report=str(output/'查看结果.html'))
+        incomplete = any(not r['promoted'] or r['status'] != 'completed' for r in state['results'])
+        state.update(phase='completed_with_stopped_cases' if incomplete else 'completed',
+                     report=str(output/'查看结果.html'))
         dump_json(state_path, state)
-        return 0
+        return int(incomplete)
     lock = output/'data/logs/bflp_rerun.lock'
     if (output/'data/logs/bflp_six_rerun.lock').exists():
         raise FileExistsError('已有旧版 BFLP 重算任务持锁')
@@ -326,11 +328,13 @@ def main(argv=None) -> int:
         state['phase'] = 'reporting'
         dump_json(state_path, state)
         refresh_report(output, state['results'], args.analysis_dt)
-        state.update(phase='completed', report=str(output/'查看结果.html'),
+        incomplete = any(not r['promoted'] or r['status'] != 'completed' for r in state['results'])
+        state.update(phase='completed_with_stopped_cases' if incomplete else 'completed',
+                     report=str(output/'查看结果.html'),
                      finished_at=datetime.now().astimezone().isoformat())
         dump_json(state_path, state)
         print('Completed rerun and HTML refresh', flush=True)
-        return 0
+        return int(incomplete)
     except BaseException as exc:
         state.update(phase='failed', error=str(exc))
         dump_json(state_path, state)

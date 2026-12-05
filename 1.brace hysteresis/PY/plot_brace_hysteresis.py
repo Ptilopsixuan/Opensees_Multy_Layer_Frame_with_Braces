@@ -16,8 +16,6 @@ CURRENT_DIR = Path(__file__).resolve().parent.parent
 OUTPUT_ROOT = CURRENT_DIR / "output"
 
 DEFAULT_CASE_NAME = "bflp"
-CASE_NAME = DEFAULT_CASE_NAME
-CASE_LABEL = CASE_NAME.upper()
 DEFAULT_X_AXIS = "story_drift"
 X_AXIS_LABELS = {
     "brace_strain": "Brace axial strain (%)",
@@ -101,7 +99,7 @@ def load_brace_history(case_name: str, output_root: Path = OUTPUT_ROOT,
     return histories
 
 
-def plot_brace_hysteresis(case_name: str = CASE_NAME, output_root: Path = OUTPUT_ROOT,
+def plot_brace_hysteresis(case_name: str = DEFAULT_CASE_NAME, output_root: Path = OUTPUT_ROOT,
                           x_axis: str = DEFAULT_X_AXIS, *,
                           y_ticks: tuple[float, ...] | None = None) -> Path:
     histories = load_brace_history(case_name, output_root, x_axis)
@@ -115,13 +113,7 @@ def plot_brace_hysteresis(case_name: str = CASE_NAME, output_root: Path = OUTPUT
         x_percent = [point[0] for point in history]
         force_kn = [point[1] for point in history]
         label = f"{case_name.upper()} brace {brace_tag}"
-        ax.plot(
-            x_percent,
-            force_kn,
-            color=colors[index % len(colors)],
-            linewidth=1.15,
-            label=label,
-        )
+        ax.plot(x_percent, force_kn, color=colors[index % len(colors)], linewidth=1.15, label=label)
 
     ax.axhline(0.0, color="#888888", linewidth=0.8)
     ax.axvline(0.0, color="#888888", linewidth=0.8)

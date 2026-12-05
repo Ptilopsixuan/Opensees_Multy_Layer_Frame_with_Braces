@@ -43,6 +43,8 @@ python "2.multy-layer model/PY/toolkit/runner/advanced.py" --build-only
 python "2.multy-layer model/PY/toolkit/ploter/plot_frame_constraints.py" --brace bflp
 ```
 
+约束图默认在模型目录内建立临时模型，导出后自动清理；几何图的默认查找兼容日常与专项结果，也可用 `--numbering` 指定文件。
+
 计算流程：核对输入 → 复用结果 → 计算缺失工况 → 独立进程串行绘图 → 离线图形报告。默认每工况保存九层滞回总览，BFLP 另保存双撑水平合成总览。
 
 所有 raw 数值、CSV、状态和日志进入报告目录下的 `data/`。图像进入 `01_结构响应/`、`02_支撑滞回/`、`03_输入与模型/`。计算结果的目录结构和日常操作见 [上级 README](../README.md)。地震动反应谱脚本位于项目根目录的 `3.wave spectrum/`，其图片与结果 CSV 默认保存到 `3.wave spectrum/output/`。

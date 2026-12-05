@@ -1,15 +1,11 @@
 source [file join [file dirname [file normalize [info script]]] "1.frame.tcl"]
-# ======================================================================
-# ============================== Parameters ============================
-# ======================================================================
+# Parameters
 # set lambdaF [expr {30000.0 / $targetYieldForce}]
 set lambdaF 0.05
 
 set CkRS 3.0
 set dFT 3
 set deltaSC 0.045
-# ======================================================================
-
 # Dissipation Steel
 set fyS 212.0
 set fuS 438.0

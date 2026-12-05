@@ -1,14 +1,10 @@
 from __future__ import annotations
 
 import argparse
-import sys
 from pathlib import Path
 
-import matplotlib.pyplot as plt
-
-sys.dont_write_bytecode = True
-
 from plot_brace_hysteresis import DEFAULT_X_AXIS, OUTPUT_ROOT, X_AXIS_LABELS, load_brace_history
+import matplotlib.pyplot as plt
 
 
 DEFAULT_CASE_NAMES = ("brb", "csc", "tsc", "lpsc", "bflp")
@@ -37,32 +33,8 @@ def plot_brace_comparison(case_names: tuple[str, ...], x_axis: str = X_AXIS,
         history = only_history(case_name, output_root, x_axis)
         x_percent = [x_percent for x_percent, _ in history]
         force_kn = [force_kn for _, force_kn in history]
-        # # draw initial stiffness
-        # if case_name == "bflp" or case_name == "tsc":
-        #     ax.plot(
-        #         x_percent[:50],
-        #         force_kn[:50],
-        #         color=colors[index % len(colors)],
-        #         linewidth=0.5,
-        #         label=case_name.upper(),
-        #     )
-        # else:
-        #     ax.plot(
-        #         x_percent[:20],
-        #         force_kn[:20],
-        #         color=colors[index % len(colors)],
-        #         linewidth=0.5,
-        #         label=case_name.upper(),
-        #     )
-
-        # draw complete hysteresis loop
-        ax.plot(
-            x_percent[:],
-            force_kn[:],
-            color=colors[index % len(colors)],
-            linewidth=0.5,
-            label=case_name.upper(),
-        )
+        ax.plot(x_percent, force_kn, color=colors[index % len(colors)],
+                linewidth=0.5, label=case_name.upper())
 
     ax.axhline(0.0, color="#888888", linewidth=0.8)
     ax.axvline(0.0, color="#888888", linewidth=0.8)

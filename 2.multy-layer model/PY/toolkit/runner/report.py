@@ -31,11 +31,8 @@ def write_report(output: Path, outcomes: list[dict], story: int = 1, make_plots:
             continue
         path = Path(outcome["case_directory"])
         case = load_case(path, outcome["brace"], story)
-        with (path / "status.csv").open(encoding="utf-8", newline="") as stream:
-            status = {row["key"]: row["value"] for row in csv.DictReader(stream)}
+        status = read_status(path)
         inputs = json.loads((path / "input.json").read_text(encoding="utf-8"))
-        if np.any(np.diff(case.time) <= 0):
-            raise ValueError(f"{path}: response time must increase strictly")
         drift = np.max(np.abs(case.drift), axis=0) * 100
         residual = np.abs(case.residual) * 100
         process = json.loads((path / "process.json").read_text(encoding="utf-8"))

@@ -4,6 +4,7 @@ import contextlib
 import csv
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -124,6 +125,46 @@ class EntryWorkflowTest(unittest.TestCase):
             self.assertTrue(reusable())
             (make_case(plan.groups[0], 'brb', wave).directory / 'process.json').unlink()
             self.assertFalse(reusable())
+
+    def test_geometry_discovery_finds_daily_and_special_outputs(self):
+        from toolkit.ploter import plot_frame_geometry as geometry
+        with tempfile.TemporaryDirectory(dir=MODEL_DIR) as folder:
+            model = Path(folder)
+            layouts = ('brb/a', 'full_record/brb/a', '01_Kobe/data/cases/110gal/brb/a',
+                       '03_PEER/search/data/cases/PEER/brb/a')
+            with patch.object(geometry, 'MODEL_DIR', model):
+                for index, layout in enumerate(layouts, 1):
+                    expected = model / 'output' / layout / 'numbering.csv'
+                    expected.parent.mkdir(parents=True)
+                    expected.touch()
+                    os.utime(expected, (index, index))
+                    self.assertEqual(geometry.find_numbering('brb'), expected)
+                for prefix in ('_checks', '_历史结果', 'history'):
+                    ignored = model / f'output/{prefix}/run/data/cases/PEER/brb/a/numbering.csv'
+                    ignored.parent.mkdir(parents=True)
+                    ignored.touch()
+                    self.assertEqual(geometry.find_numbering('brb'), expected)
+
+    def test_bflp_rerun_preserves_failed_status_in_exit_code_and_saved_report(self):
+        with patch.object(sys, 'path', [str(MODEL_DIR.parent / '4.peer'), *sys.path]):
+            import rerun_failed_bflp as rerun
+        for promoted, status in ((True, 'completed'), (True, 'failed'), (False, 'failed')):
+            with self.subTest(promoted=promoted, status=status), tempfile.TemporaryDirectory(dir=MODEL_DIR) as folder:
+                output = Path(folder)
+                (output / 'data/logs').mkdir(parents=True)
+                result = dict(wave='example', promoted=promoted, status=status, message='')
+                with patch.object(rerun, 'preflight', return_value='hash'), \
+                        patch.object(rerun, 'prepare', return_value=(output / 'stage', [])), \
+                        patch.object(rerun, 'solve', return_value={}), \
+                        patch.object(rerun, 'validate_and_promote', return_value=result), \
+                        patch.object(rerun, 'refresh_report'), contextlib.redirect_stdout(io.StringIO()):
+                    arguments = ['--waves', 'example', '--output', str(output)]
+                    expected = int(status != 'completed' or not promoted)
+                    self.assertEqual(rerun.main(arguments), expected)
+                    self.assertEqual(rerun.main([*arguments, '--report-only']), expected)
+                state = json.loads((output / 'data/logs/bflp_rerun_state.json').read_text(encoding='utf-8'))
+                self.assertEqual(state['phase'], 'completed_with_stopped_cases' if expected else 'completed')
+                self.assertFalse((output / 'data/logs/bflp_rerun.lock').exists())
 
     def test_peer_entry_forwards_options_and_supports_saved_statistics(self):
         peer_entry = PY.parents[1] / '4.peer'

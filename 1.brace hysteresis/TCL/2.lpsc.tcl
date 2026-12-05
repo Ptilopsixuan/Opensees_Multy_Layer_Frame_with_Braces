@@ -1,16 +1,12 @@
 source [file join [file dirname [file normalize [info script]]] "1.frame.tcl"]
 # Parameters 10.14006/j.jzjgxb.2024.0207 Table 3|P6
 
-# ======================================================================
-# ============================== Parameters ============================
-# ======================================================================
+# Parameters
 # set lambdaF [expr {30000.0 / $targetYieldForce}]
 set lambdaF 0.05
 set deltaSC 0.025
 set CkRS 3.0
 set dFT 3
-# ======================================================================
-
 # ED
 set fyS 212.0
 set fuS 438.0
@@ -84,7 +80,6 @@ uniaxialMaterial Parallel 30022 30020 30021
 uniaxialMaterial Series 30023 30018 30022
 
 # uniaxialMaterial LPSCED 30010 $PTRatio $SRatio [expr {$APT / $AS}] 30013 30023
-# =====================================================================
 # the following materials is used to supplement the yield Force
 set Dopen [expr {$lambdaF * $lS * $fyS / $ES / 3}]
 set eopen [expr {$Dopen / $lPT}]
@@ -92,8 +87,6 @@ set fadj [expr {$fpre - $k3 * $Dopen / $APT}]
 uniaxialMaterial ElasticBilin 30014 [expr {$fadj / $eopen}] [expr {$EPT/10000.0}] $eopen
 uniaxialMaterial Parallel 30015 30013 30014
 uniaxialMaterial LPSCED 30010 $PTRatio $SRatio [expr {$APT / $AS}] 30015 30023
-# =====================================================================
-
 # puts "not used yieldArea: $yieldArea"
 # puts "used AS: $AS"
 set area $AS

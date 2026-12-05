@@ -14,12 +14,9 @@ TCL_SCRIPT = BRACE_HYSTERESIS_DIR / "TCL" / "4.analysis.tcl"
 OUTPUT_ROOT = BRACE_HYSTERESIS_DIR / "output"
 BRACES = ("brb", "csc", "tsc", "lpsc", "bflp")
 
-# ===================================================================================
-# ================================= Parameter =======================================
-# ===================================================================================
+# 运行参数
 YIELD_FORCE = 700e3  # 每根支撑的屈服力，N
 MAKE_PLOTS = True  # False 时只计算，不绘图
-# ===================================================================================
 
 def run_case(case_name: str, output_root: Path) -> None:
     case_dir = output_root / case_name

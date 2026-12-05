@@ -48,7 +48,7 @@ def write_catalog(model: Path):
     <title>九层框架 · 查看结果</title><style>body{{font:16px/1.7 "Microsoft YaHei",sans-serif;background:#f1f5f5;color:#183541;margin:0}}main{{max-width:1080px;margin:auto;padding:56px 24px}}h1{{font-size:36px}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px;margin:32px 0}}.card{{display:block;background:white;border:1px solid #d7e3e4;border-top:5px solid #168080;border-radius:12px;padding:28px;color:inherit;text-decoration:none}}.card:hover{{box-shadow:0 8px 28px #17394118}}.card span{{color:#167d7d}}.card h2{{font-size:23px}}.card p,p{{color:#587078}}a{{color:#126e72}}</style>
     <main><p>九层框架 · BRB / CSC / TSC / LPSC / BFLP</p><h1>选择要查看的结果</h1>
     <p>报告包含图形总览、可筛选结果表和可放大的支撑图像。</p><div class="grid">{''.join(cards)}</div>
-    <p><a href="../3.select waves/README.md">地震动反应谱绘图说明 →</a></p>
+    <p><a href="../README.md">项目入口与反应谱说明 →</a></p>
     <p>重新分析：在编辑器中打开 PY/run_kobe.py 或 PY/run_waves.py，修改顶部 SETTINGS 后点击运行。指定地震动绘图使用 PY/plot_wave_time_history.py。</p></main></html>'''
     (model / '查看结果.html').write_text(content, encoding='utf-8')
 

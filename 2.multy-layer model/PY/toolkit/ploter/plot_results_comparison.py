@@ -70,8 +70,6 @@ def load_case(path: Path, brace: str, story: int = 1) -> Case:
             or not np.isclose(time[0], 0, atol=1e-8, rtol=0)
             or not np.isclose(time[-1], target, atol=END_TIME_TOLERANCE_S, rtol=0)):
         raise ValueError("response history does not cover the complete requested analysis")
-    if not np.isfinite(heights).all() or np.any(heights <= 0):
-        raise ValueError("floor heights must be finite and positive")
     acceleration = np.loadtxt(path / "accel_g.txt", ndmin=1)
     if acceleration.ndim != 1 or len(acceleration) != int(inputs["npts"]) or len(acceleration) < 2:
         raise ValueError("saved acceleration samples do not match input.json")

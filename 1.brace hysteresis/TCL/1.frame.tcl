@@ -2,9 +2,7 @@ wipe
 model BasicBuilder -ndm 2 -ndf 3
 source [file join [file dirname [file normalize [info script]]] "function.tcl"]
 
-# ==================================================
-# ================== Parameters ====================
-# ==================================================
+# Parameters
 # farme
 set frameHeight 5490.0
 set frameWidth 9140.0
@@ -29,9 +27,7 @@ set controlNode 104
 set controlDof 1
 set referenceForce 1.0
 
-# ==================================================
-# ===================== Nodes ======================
-# ==================================================
+# Nodes
 # geometry parameters
 set p $rigidLength
 set h $frameHeight
@@ -64,9 +60,7 @@ geomTransf PDelta 1
 geomTransf Linear 2
 geomTransf Linear 3
 
-# ==================================================
-# ==================== Sections ====================
-# ==================================================
+# Sections
 # hShapeProps & tubeProps see function.tcl
 lassign [hShapeProps $columnDepth $columnWidth $columnTw $columnTf] columnArea columnInertia
 lassign [hShapeProps $beamDepth $beamWidth $beamTw $beamTf] beamArea beamInertia

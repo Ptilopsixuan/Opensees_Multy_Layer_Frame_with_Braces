@@ -71,6 +71,8 @@ def drift_history(case_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     heights = np.array([float(row["height_mm"]) for row in table(case_dir, "floors.csv")])
     if data.shape[1] != len(heights) + 1:
         raise ValueError("Floor response columns do not match floors.csv")
+    if not np.isfinite(heights).all() or np.any(heights <= 0):
+        raise ValueError("Floor heights must be finite and positive")
     # Earthquake displacement measured from the equilibrated gravity state.
     displacement = data[:, 1:] - data[0, 1:]
     story_displacement = np.diff(displacement, axis=1, prepend=0.0)
@@ -79,7 +81,7 @@ def drift_history(case_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 def residual_drift(time: np.ndarray, drift: np.ndarray, record_end: float) -> np.ndarray:
     """Signed midpoint of each story's extrema over the entire free vibration."""
-    if not np.isfinite(record_end) or record_end < time[0] or record_end > time[-1] + 1e-7:
+    if not np.isfinite(record_end) or record_end < time[0] or record_end > time[-1] + END_TIME_TOLERANCE_S:
         raise ValueError("Ground-motion end is outside the response history")
     start = min(record_end, time[-1])
     # An adaptive step can straddle the start; include its interpolated boundary value.

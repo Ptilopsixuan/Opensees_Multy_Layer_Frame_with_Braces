@@ -44,3 +44,4 @@ python "4.peer/rerun_failed_bflp.py" --report-only
 
 重算沿用原自定义求解器及材料快照，只改变基础积分步长；保留崩溃尝试、异常校验与旧结果归档。
 新状态日志为 `data/logs/bflp_rerun_state.json`，仅更新报告时也能读取旧的 `bflp_six_rerun_state.json`。
+若仍有停止或未能替换的工况，保留报告和诊断信息，并返回非零退出码。

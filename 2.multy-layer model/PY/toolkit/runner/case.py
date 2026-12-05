@@ -12,7 +12,7 @@ import shutil
 
 import numpy as np
 
-from toolkit.results import read_motion
+from toolkit.results import read_motion, table
 from .config import MODEL_DIR
 
 
@@ -36,8 +36,7 @@ class PreparedCase:
 
 
 def read_status(case_dir: Path) -> dict[str, str]:
-    with (case_dir / "status.csv").open(encoding="utf-8", newline="") as stream:
-        return {row["key"]: row["value"] for row in csv.DictReader(stream)}
+    return {row["key"]: row["value"] for row in table(case_dir, "status.csv")}
 
 
 def make_case(args: argparse.Namespace, brace: str, wave: Path) -> PreparedCase:

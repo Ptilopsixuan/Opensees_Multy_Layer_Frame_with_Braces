@@ -1,6 +1,4 @@
-# ==================================================
-# ==================== Section =====================
-# ==================================================
+# Section
 # H x B x tw x tf (mm): tw = web thickness, tf = flange thickness.
 proc hShapeProps {depth width tw tf} {
     set area [expr {2.0 * $width * $tf + $tw * ($depth - 2.0 * $tf)}]
@@ -16,9 +14,7 @@ proc tubeProps {width thickness} {
     set inertia [expr {pow($width, 4) / 12.0 - pow($innerWidth, 4) / 12.0}]
     return [list $area $inertia]
 }
-# ==================================================
-# ==================== Element =====================
-# ==================================================
+# Element
 proc addElasticBeamColumn {tag nodeI nodeJ area elasticModulus inertia transfTag stiffnessFactor} {
     element elasticBeamColumn $tag $nodeI $nodeJ $area [expr {$elasticModulus * $stiffnessFactor}] $inertia $transfTag
 }
@@ -41,9 +37,7 @@ proc writeFrameGeometry {outputDir} {
     close $elementFile
 }
 
-# ==================================================
-# ================= 4.analysis.tcl =================
-# ==================================================
+# 4.analysis.tcl
 proc cyclicTargets {height driftLevels cyclesPerLevel} {
     set targets {}
     foreach drift $driftLevels {
@@ -55,13 +49,6 @@ proc cyclicTargets {height driftLevels cyclesPerLevel} {
     return $targets
 }
 # get Brace response
-# proc trussInitialLength {nodeI nodeJ} {
-#     set ci [nodeCoord $nodeI]
-#     set cj [nodeCoord $nodeJ]
-#     set dx [expr {[lindex $cj 0] - [lindex $ci 0]}]
-#     set dy [expr {[lindex $cj 1] - [lindex $ci 1]}]
-#     return [expr {sqrt($dx * $dx + $dy * $dy)}]
-# }
 # this func get delta_netDiagonal = delta_brace = delta_brace_core
 proc trussDeformation {nodeI nodeJ initialLength} {
     set ci [nodeCoord $nodeI]
