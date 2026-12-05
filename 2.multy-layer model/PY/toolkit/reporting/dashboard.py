@@ -10,15 +10,14 @@ from pathlib import Path
 import re
 
 HERE = Path(__file__).resolve().parent
+TEMPLATE = (HERE / 'dashboard.html').read_text(encoding='utf-8')
+CSS = TEMPLATE.split('<style>', 1)[1].split('</style>', 1)[0]
 
 
 def write_dashboard(output: Path, payload: dict):
     title = payload['context']['title']
-    template = (HERE / 'dashboard.html').read_text(encoding='utf-8')
-    content = template.replace('@@TITLE@@', html.escape(title))
-    content = content.replace('@@CSS@@', (HERE / 'dashboard.css').read_text(encoding='utf-8'))
+    content = TEMPLATE.replace('@@TITLE@@', html.escape(title))
     content = content.replace('@@DATA@@', json.dumps(payload, ensure_ascii=False, allow_nan=False).replace('<', r'\u003c'))
-    content = content.replace('@@JS@@', (HERE / 'dashboard.js').read_text(encoding='utf-8'))
     path = output / '查看结果.html'
     temporary = output / '查看结果.tmp.html'
     temporary.write_text(content, encoding='utf-8')
@@ -107,7 +106,7 @@ def write_progress(output, context, state):
                    f'<td>{r["brace"].upper()}</td><td>{html.escape({"completed":"完成","failed":"停止","queued":"等待","running":"计算中","solved":"待整理","retrying":"重试中","interrupted":"已停止"}.get(r["status"], r["status"]))}</td>'
                    f'<td>{html.escape(r["message"])}</td></tr>' for r in state.outcomes)
     content = f'''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{refresh}
-    <title>{html.escape(context['title'])}</title><style>{(HERE/'dashboard.css').read_text(encoding='utf-8')}</style>
+    <title>{html.escape(context['title'])}</title><style>{CSS}</style>
     <main><div class="eyebrow">九层框架 · 计算进度</div><h1>{html.escape(context['title'])}</h1>
     <p class="subtitle">{labels.get(state.phase, state.phase)}。{('本页每 12 秒刷新，图形报告准备好后会自动显示。' if active else '')}</p>
     <div class="stats"><div><b>{len(state.rows)}</b>计划工况</div><div><b>{complete}</b>完整完成</div><div><b>{stopped}</b>停止 / 缺失</div></div>

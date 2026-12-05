@@ -1,4 +1,4 @@
-"""Render both workflows in an isolated, serial Agg process."""
+"""日常图形报告：响应读取、绘图、统计组织和独立进程入口。"""
 from __future__ import annotations
 
 import argparse
@@ -13,12 +13,99 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 
-from .figures import BRACES, COLORS, plot_wave_comparisons, read_response, save_csv
 from .statistics import write_statistics
-from toolkit.ploter.plot_brace_hysteresis import plot_brace_hysteresis
+from toolkit.ploter.plot_brace_hysteresis import _story_grid, plot_brace_hysteresis
 from toolkit.ploter.plot_frame_geometry import plot_case_geometry
+from toolkit.ploter.plot_results_comparison import COLORS, comparison_condition, load_case
 from toolkit.ploter.wave_time_history import plot_wave_time_history
-from toolkit.results import table
+from toolkit.results import brace_direction_cosines, drift_history, history, save_csv, table
+
+def read_response(outcome):
+    if outcome.get('reportable') is False:
+        raise ValueError(outcome['message'] or '已有结果与本次输入不一致，未用于报告')
+    path = Path(outcome['case_directory'])
+    status = {row['key']: row['value'] for row in table(path, 'status.csv')}
+    inputs = json.loads((path / 'input.json').read_text(encoding='utf-8'))
+    # 旧的停止工况可能只有分析前的 input.json；实际输入以求解器记录为准。
+    runtime_fields = {name: name for name in ('analysis_dt_s', 'gravity_acceleration_mm_s2',
+                                             'source_pga_g', 'source_pga_gal', 'pga_g', 'pga_gal')}
+    runtime_fields['scale'] = 'ground_motion_scale'
+    for name, status_name in runtime_fields.items():
+        if inputs.get(name) is None and status_name in status:
+            inputs[name] = float(status[status_name])
+    complete = outcome['status'] == 'completed'
+    if complete:
+        case = load_case(path, outcome['brace'])
+        time, drift, heights, roof = case.time, case.drift, case.heights, case.roof
+        residual = np.abs(case.residual)*100
+        condition = comparison_condition(case)
+    else:
+        time, drift, heights = drift_history(path)
+        displacement = history(path, 'floor_disp.out')
+        roof = displacement[:, -1] - displacement[0, -1]
+        residual, condition = None, None
+    force = history(path, 'brace_force.out')
+    info = table(path, 'brace_info.csv')
+    if force.shape != (len(time), len(info)+1) or not np.allclose(force[:, 0], time, atol=1e-8, rtol=0):
+        raise ValueError(f'Brace force and displacement histories do not align: {path}')
+    cosines = brace_direction_cosines(path, info)
+    lateral = np.column_stack([
+        sum((force[:, i+1]*cosines[i] for i, row in enumerate(info) if int(row['story']) == s),
+            start=np.zeros(len(time))) for s in range(1, len(heights)+1)]) / 1000
+    return dict(outcome=outcome, path=path, status=status, inputs=inputs, complete=complete,
+                time=time, drift=drift*100, heights=heights, roof=roof, residual=residual,
+                lateral=lateral, condition=condition)
+
+
+def plot_wave_comparisons(responses, wave, pga, comparison_dir, response_dir):
+    comparison_dir.mkdir(parents=True, exist_ok=True)
+    response_dir.mkdir(parents=True, exist_ok=True)
+    conditions = [r['condition'] for r in responses if r['complete']]
+    if any(c != conditions[0] for c in conditions[1:]):
+        raise ValueError(f'Cannot compare mismatched cases: {wave.stem}')
+    fig = plt.figure(figsize=(15, 9), layout='constrained')
+    grid = fig.add_gridspec(2, 2)
+    peak_ax, res_ax, roof_ax = fig.add_subplot(grid[0, 0]), fig.add_subplot(grid[0, 1]), fig.add_subplot(grid[1, :])
+    for r in responses:
+        brace = r['outcome']['brace']
+        label = brace.upper() + ('' if r['complete'] else ' (INCOMPLETE)')
+        style = dict(color=COLORS[brace], label=label, linestyle='-' if r['complete'] else '--')
+        stories = np.arange(1, len(r['heights'])+1)
+        peak_ax.plot(np.max(np.abs(r['drift']), axis=0), stories, 'o', **style, markersize=4)
+        if r['complete']:
+            res_ax.plot(r['residual'], stories, 'o', **style, markersize=4)
+        roof_ax.plot(r['time'], r['roof'], **style, linewidth=0.7)
+    for ax, label in [(peak_ax, 'Peak interstory drift (%)'), (res_ax, 'Residual interstory drift (%)')]:
+        ax.set(xlabel=label, ylabel='Story', yticks=stories, xlim=(0, None))
+        ax.grid(alpha=0.2)
+        ax.legend(fontsize=8)
+    record_end = float(responses[0]['status']['record_end_s'])
+    roof_ax.axvline(record_end, color='#555555', linestyle=':', label='Ground motion ends')
+    roof_ax.set(xlabel='Time (s)', ylabel='Roof displacement (mm)', xlim=(0, None))
+    roof_ax.grid(alpha=0.2)
+    roof_ax.legend(fontsize=8, ncols=3)
+    note = '\nDashed: response before stop; residual drift excludes stopped cases' if any(not r['complete'] for r in responses) else ''
+    fig.suptitle(f'{wave.stem} | {pga:g} gal | {float(responses[0]["status"]["modal_damping_ratio"])*100:g}% damping{note}', fontsize=12)
+    fig.savefig(response_dir / f'{wave.stem}_response.png', dpi=170)
+    plt.close(fig)
+
+    fig, axes = _story_grid(list(range(1, len(stories)+1)))
+    for r in responses:
+        brace = r['outcome']['brace']
+        label = brace.upper() + ('' if r['complete'] else ' (INCOMPLETE)')
+        for s, ax in axes.items():
+            ax.plot(r['drift'][:, s-1], r['lateral'][:, s-1], color=COLORS[brace],
+                    linestyle='-' if r['complete'] else '--', linewidth=0.65, alpha=0.85, label=label)
+            ax.set(title=f'Story {s}', xlabel='Story drift ratio (%)', ylabel='Horizontal resistance (kN)')
+            ax.grid(alpha=0.2)
+            ax.tick_params(labelsize=8)
+            ax.xaxis.label.set_size(9)
+            ax.yaxis.label.set_size(9)
+    handles, labels = axes[1].get_legend_handles_labels()
+    fig.legend(handles, labels, loc='outside lower center', ncols=5, fontsize=9)
+    fig.suptitle(f'{wave.stem} | {pga:g} gal | Projected brace forces summed at each story{note}', fontsize=12)
+    fig.savefig(comparison_dir / f'{wave.stem}_all_stories.png', dpi=170)
+    plt.close(fig)
 
 
 def numeric_row(r, output):
@@ -125,22 +212,10 @@ def write_report(output, context, outcomes):
         if not responses:
             continue
         response_dir = output / '01_结构响应' / label
-        brace_dir = output / '02_支撑滞回'
-        # The shared plotting helper writes into its comparison subfolder.
-        comparison_dir = brace_dir / '对比'
-        per_level = brace_dir / label
-        (per_level / '对比').mkdir(parents=True, exist_ok=True)
-        response_dir.mkdir(parents=True, exist_ok=True)
+        comparison_dir = output / '02_支撑滞回/对比' / label
         wave_pga = float(responses[0]['inputs']['pga_gal'])
-        plot_wave_comparisons(responses, Path(name + '.AT2'), wave_pga, per_level, response_dir)
-        source_comparison = per_level / '对比' / f'{name}_all_stories.png'
-        target_comparison = comparison_dir / label / source_comparison.name
-        target_comparison.parent.mkdir(parents=True, exist_ok=True)
-        source_comparison.replace(target_comparison)
-        if not any((per_level / '对比').iterdir()):
-            (per_level / '对比').rmdir()
-        if not any(per_level.iterdir()):
-            per_level.rmdir()
+        plot_wave_comparisons(responses, Path(name + '.AT2'), wave_pga, comparison_dir, response_dir)
+        target_comparison = comparison_dir / f'{name}_all_stories.png'
         incomplete = any(not r['complete'] for r in responses)
         asset(response_dir / f'{name}_response.png', '结构响应', f'{wave_pga:g} gal · 位移角与屋顶位移', level, name, stopped=incomplete)
         asset(target_comparison, '支撑对比', f'{wave_pga:g} gal · 五类支撑九层对比', level, name, stopped=incomplete)
@@ -184,4 +259,6 @@ def main():
 
 
 if __name__ == '__main__':
+    from toolkit import configure_console
+    configure_console()
     main()

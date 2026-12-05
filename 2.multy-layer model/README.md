@@ -127,7 +127,17 @@ python "2.multy-layer model/PY/plot_wave_time_history.py" --wave-dir "D:/motions
 
 ### 支撑构造、安装阶段与求解策略
 
-LPSC、BFLP 的碟簧最大力统一按每根支撑计算：`Fpre = preRatio × Fy`、`FuSpr = 2 × Fpre`。`FuSpr` 是派生值，不再在参数数组中单独设置固定力值；修改各层屈服力或 `preRatio` 后，碟簧刚度与材料应力点自动同步。单层滞回模型采用相同规则。当前首层 `Fy = 1462500 N`、`preRatio = 0.05`，对应 `Fpre = 73125 N`、`FuSpr = 146250 N`。
+五类支撑的材料参数、换算公式和串并联组合对应 `1.brace hysteresis/TCL/2.*.tcl`。多层模型按每层的屈服力、层高、支撑净长和倾角计算，并为每根支撑独立创建材料，分别保存加载历史。
+
+| 支撑 | 与单层模型对应的实现 |
+| --- | --- |
+| BRB | `Steel02` 外包 `Fatigue`；核心长度比例 `0.60`，弹性模量按该比例折算，疲劳参数为 `E0=0.191×0.60`、`m=-0.4` |
+| CSC | 等效面积为 `1` 的 `SelfCentering`，使用相同的预压力、滑移应变和激活后刚度公式 |
+| TSC | `SelfCentering` 与摩擦 `ElasticPP` 构造旗形；仅对等效预应力机构施加 `MinMax`，断裂后保留摩擦支路；多层保留下述 `beta≤1` 限幅 |
+| LPSC | 预应力钢材与碟簧串联，再加入补偿支路；耗能支路由棘轮与钢材串联，最后通过 `LPSCED` 组合，有效面积为推导得到的 `AS` |
+| BFLP | 棘轮、耗能钢材、压缩旁路和碟簧套筒采用相同的串并联材料组合；每层两根交叉撑，各自使用该层完整屈服力 |
+
+LPSC、BFLP 的碟簧最大力统一按每根支撑计算：`Fpre = preRatio × Fy`、`FuSpr = 2 × Fpre`。`FuSpr` 是派生值，不再在参数数组中单独设置固定力值；修改各层屈服力或 `preRatio` 后，碟簧刚度与材料应力点自动同步。单层滞回模型采用相同规则。当前首层 `Fy = 2177000 N`、`preRatio = 0.05`，对应 `Fpre = 108850 N`、`FuSpr = 217700 N`。
 
 BFLP 采用原来的 ElasticPPGap、Ratchet、ReinforcingSteel 和碟簧材料串并联装配，每根物理支撑只创建一个 truss，每层两根交叉支撑，共 18 个 truss。多层模型只保留此串并联材料实现，状态记录中的 `bflp_formulation` 固定为 `series`。BFLP 的 ElasticPPGap 刚度和强度固定乘 `10000.0`，辅助弹性刚度固定为 `E/10000.0`；LPSC 的两处辅助弹性刚度和 ElasticBilin 第二段刚度分别固定为 `E/10000.0`、`EPT/10000.0`，均参照单层模型直接写在材料过程中。BFLP 数值系数不再作为参数数组配置项，状态文件仅记录其固定值。五类支撑统一由 `braceInstallAfterGravity` 控制安装阶段：当前值 `1`，先由框架承担重力，再安装支撑核心；设为 `0` 时，所有支撑均在重力加载前安装。实际阶段写入各算例状态和对比清单。
 
@@ -135,7 +145,9 @@ BFLP 采用原来的 ElasticPPGap、Ratchet、ReinforcingSteel 和碟簧材料�
 
 TSC 与单层模型采用相同的旗形与断裂组合：先用 `SelfCentering - ElasticPP` 构造等效预应力机构，仅对该机构施加 `MinMax`，再加回独立摩擦支路。因此断裂前为整体自复位旗形，断裂后保留摩擦承载。内部编号依次为 `M+1 SelfCentering`、`M+2 ElasticPP`、`M+3 Parallel`、`M+4 MinMax`，最终材料号仍为 `M = 支撑单元号 × 100`。
 
-多层模型按各层实际安装净长计算 TSC 参数，沿用 `min(1, requestedBeta)` 处理。此前参数组合下首层所需 `beta` 曾约为 `1.00059`，限幅到 1 后分支间距比目标 `2 Ffri` 小约 `0.0594%`；修改支撑参数后，应以本次生成的 `tsc_material_info.csv` 为准。`writeTscMaterialInfo` 仅将各层参数、所需及实际 `beta`、分支间距和断裂应变写入该文件，不参与本构计算。编号及材料完整命令同时记录在 `numbering.csv`。
+多层模型按各层实际安装净长计算 TSC 参数，保留 `beta = min(1, requestedBeta)`。这是维持当前无滑移自复位旗形的建模约束：OpenSees 将原点附近的弹性区半宽定义为 `(1−beta)×Fy/k1`，因此采用 `0<beta≤1`，其中 `beta=1` 为边界情形；程序的材料输入解析本身并未强制这个上限，见 [SelfCentering 3.0.0 源码](https://github.com/OpenSees/OpenSees/blob/v3.0.0/SRC/material/uniaxial/SelfCenteringMaterial.cpp)。单层模型对不满足严格范围的参数报错，多层模型允许取边界值，这是保留的处理差异。
+
+首层当前名义净长约为 `9762.068 mm`，对应所需 `beta≈1.000588`；限幅后，等应变处的分支间距比目标 `2 Ffri` 小约 `0.0588%`。重力后安装会使净长略有变化，实际数值以本次生成的 `tsc_material_info.csv` 为准。`writeTscMaterialInfo` 仅导出各层所需及实际 `beta`、分支间距和断裂应变，不修改材料；原始摩擦力 `Ffri` 保留其公式值。编号及材料完整命令记录在 `numbering.csv`。
 
 当前模型恢复参考文件原始的质量与重力布置：九层含屋面的抗侧框架左右梁柱节点在 UX、UZ 方向各放置 `m=130 t`，每层每个上述方向合计 260 t，重力框架节点不赋质量。左右抗侧梁柱节点各承受 `gravitySideLoad=266000 N`，重力框架梁柱节点承受 `gravityColumnLoad=2789000 N`；抗侧梁的 `gravityBeamTotalLoad=90000 N` 平分为三个 30000 N 集中力，位置为全跨 `Width/4`、`Width/2`、`3*Width/4`。跨中用节点力，另两点换算到柔性梁单元内部施加。每层总重力 3411000 N，九层每个上述方向的总质量为 2340 t，总重力为 30699000 N；质量与各处荷载独立设置，不自动按质量换算重力。参数覆盖文件中的 `m` 表示每侧节点质量，整层质量为 `2*m`，详见 [质量与重力加载布置](load-layout-comparison.md)。
 
@@ -157,7 +169,7 @@ BFLP 求解策略直接保存在 `function.tcl`，点击 Run 与命令行均会�
 | `3.brb.tcl`、`3.csc.tcl`、`3.tsc.tcl`、`3.lpsc.tcl`、`3.bflp.tcl` | 各类支撑材料与参数换算 |
 | `4.brace.tcl` | 支撑安装、重力后安装阶段及支撑信息导出 |
 | `5.analysis.tcl` | 重力平衡、模态分析、地震时程、记录器及完成状态 |
-| `function.tcl` | 输出初始化与信息导出、截面计算、单元创建、参数检查及自适应求解等公共函数 |
+| `function.tcl` | 按 CSV 与日志、参数校验、截面与单元、支撑安装、信息导出、自适应时程六部分组织的公共函数 |
 
 ## 专项工具
 
@@ -211,15 +223,11 @@ python "2.multy-layer model/PY/toolkit/runner/advanced.py" --scale 1 --braces br
 python -m unittest discover -s "2.multy-layer model/tests"
 ```
 
-`tests/` 包含以下检查文件：
+`tests/` 仅保留两类检查；日常运行模型不需要执行：
 
 | 文件 | 检查内容 |
 | --- | --- |
-| `test_daily_suites.py` | 三个日常入口、波形扫描、报告生成、重复运行复用和只整理已有结果 |
-| `test_model.py` | g/gal 实际施加等价性、参数覆盖、复用条件、五类支撑安装及受激响应、LPSC/BFLP 各根支撑碟簧最大力随预压力联动 |
-| `test_results.py` | 九层滞回数值与水平力投影、停止标注、原始数据保护、时程终点和残余值 |
-| `test_process_retries.py` | 原生崩溃重试、失败现场保留、重试次数限制和中断清理 |
-| `test_peer_suite.py` | PEER H1、最终系数、输入校验和波组统计 |
-| `test_reporting_metadata.py` | 停止工况的报告元数据、周期导出和统计完整性 |
+| `test_calculations.py` | g/gal 调幅、质量与重力、五类支撑安装与受激响应、碟簧预压力、九层位移角与水平力、残余值、PEER H1 与最终系数、周期和统计 |
+| `test_workflow.py` | Kobe/批量/PEER 入口、报告生成、结果复用、停止工况元数据、仅整理已有结果、崩溃重试与中断清理 |
 
-涉及求解器的检查使用 OpenSees 短时程，测试输出均写入临时目录。
+涉及求解器的检查使用根目录的 `OpenSeesChuckv2.exe` 和短时程；未找到求解器时跳过这些检查。输出写入本模型目录内自动创建的临时文件夹，检查结束后自动清理。

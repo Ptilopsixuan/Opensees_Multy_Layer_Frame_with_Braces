@@ -6,20 +6,17 @@ from dataclasses import dataclass
 from datetime import datetime
 import hashlib
 import json
-import os
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import traceback
 import webbrowser
 
 import numpy as np
 
-from .cache import import_verified, matching_stopped
-from .case import can_reuse, finish_case, make_case, save_case_metadata, write_case_inputs
+from .case import can_reuse, import_verified, finish_case, make_case, save_case_metadata, write_case_inputs
 from .config import BRACE_TYPES, MODEL_DIR, ROOT, RunDefaults, parse_arguments
-from .solver import run_solvers
+from .solver import run_renderer, run_solvers
 from .state import RunState, run_logging
 from toolkit.peer import load_suite
 
@@ -140,7 +137,7 @@ def import_history(case):
                               else str(original) if value == str(source.directory) else value
                               for value in source.command]
         complete = can_reuse(source)
-        if complete or matching_stopped(source):
+        if complete or can_reuse(source, stopped=True):
             import_verified(source, case, stopped=not complete)
             return True
     return False
@@ -159,23 +156,9 @@ def archive_case(case, output):
 
 
 def render_report(output, context, outcomes):
-    logs = output / 'data/logs'
-    request = logs / 'report_request.json'
+    request = output / 'data/logs/report_request.json'
     request.write_text(json.dumps({'output': str(output), 'context': context, 'outcomes': outcomes}, ensure_ascii=False, indent=2), encoding='utf-8')
-    command = [sys.executable, '-u', '-m', 'toolkit.reporting.render', str(request)]
-    environment = dict(os.environ, PYTHONIOENCODING='utf-8', MPLBACKEND='Agg')
-    with subprocess.Popen(command, cwd=MODEL_DIR / 'PY', env=environment,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, encoding='utf-8', errors='replace') as process:
-        try:
-            for line in process.stdout:
-                print(line, end='', flush=True)
-            code = process.wait()
-        except BaseException:
-            process.terminate()
-            process.wait()
-            raise
-    if code:
+    if run_renderer('toolkit.reporting.render', request):
         raise RuntimeError('图形报告生成失败，查看 data/logs/run.log；可用 --report-only 恢复')
 
 
@@ -211,7 +194,7 @@ def main(settings: SuiteSettings, argv=None):
                             if not options.rerun and can_reuse(case):
                                 state.rows[str(case.directory)]['reportable'] = True
                                 state.update(case, 'completed', reused=True)
-                            elif not options.rerun and not options.retry_stopped and matching_stopped(case):
+                            elif not options.rerun and not options.retry_stopped and can_reuse(case, stopped=True):
                                 status = save_case_metadata(case)
                                 state.rows[str(case.directory)]['reportable'] = True
                                 state.update(case, 'failed', status.get('message', 'Analysis stopped'), reused=True)

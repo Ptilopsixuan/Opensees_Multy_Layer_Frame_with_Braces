@@ -178,7 +178,7 @@ def preflight_executable_hash() -> str:
 def refresh_report(output: Path, results: list[dict], dt: float) -> None:
     import numpy as np
     from toolkit.reporting.dashboard import write_dashboard
-    from toolkit.reporting.figures import read_response, plot_wave_comparisons, save_csv
+    from toolkit.reporting.render import read_response, plot_wave_comparisons, save_csv
     from toolkit.reporting.render import numeric_row, plot_profiles
     from toolkit.reporting.statistics import write_statistics
     from toolkit.ploter.plot_brace_hysteresis import plot_brace_hysteresis
@@ -219,12 +219,9 @@ def refresh_report(output: Path, results: list[dict], dt: float) -> None:
             if response['condition']:
                 response['condition'].pop('analysis_dt_s', None)
         figure_dir = output / '01_结构响应/PEER'
-        temporary_brace_dir = output / '02_支撑滞回/PEER'
-        (temporary_brace_dir / '对比').mkdir(parents=True, exist_ok=True)
+        comparison_dir = output / '02_支撑滞回/对比/PEER'
         plot_wave_comparisons(responses, Path(wave+'.AT2'), float(responses[0]['inputs']['pga_gal']),
-                              temporary_brace_dir, figure_dir)
-        image = temporary_brace_dir / '对比' / f'{wave}_all_stories.png'
-        image.replace(output / '02_支撑滞回/对比/PEER' / image.name)
+                              comparison_dir, figure_dir)
         incomplete = any(not r['complete'] for r in responses)
         for asset in payload['assets']:
             if asset.get('wave') != wave:

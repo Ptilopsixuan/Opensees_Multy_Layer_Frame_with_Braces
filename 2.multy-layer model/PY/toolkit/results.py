@@ -148,3 +148,13 @@ def summarize(case_dir: Path) -> None:
                              signed_residual[i], drift[-1, i]])
     np.savetxt(case_dir / "story_drift.csv", np.column_stack((time, drift)), delimiter=",",
                header="time_s," + ",".join(f"story_{i+1:02d}" for i in range(len(heights))), comments="")
+
+
+def save_csv(path, rows):
+    if not rows:
+        path.unlink(missing_ok=True)
+        return
+    with path.open('w', encoding='utf-8-sig', newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)

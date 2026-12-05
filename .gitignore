@@ -31,3 +31,4 @@ select_wave_workflow
 *.png
 UnscaledAccRecord13458
 tests
+!/2.multy-layer model/tests/

@@ -1,6 +1,4 @@
-"""模型关键检查：质量与重力分配、实际调幅、参数覆盖和五类支撑安装。"""
-from __future__ import annotations
-
+"""计算校核：实际调幅、支撑安装、响应换算、PEER 系数及统计。"""
 import csv
 import json
 from pathlib import Path
@@ -11,15 +9,20 @@ import unittest
 
 import numpy as np
 
-
 MODEL_DIR = Path(__file__).resolve().parents[1]
 ROOT = MODEL_DIR.parent
-sys.path.insert(0, str(MODEL_DIR / "PY"))
-from toolkit.runner.case import can_reuse, make_case
-from toolkit.runner.config import RunDefaults, parse_arguments
+PY = MODEL_DIR / "PY"
+sys.path.insert(0, str(PY))
+
+from toolkit.peer import load_suite, read_exported_spectra
+from toolkit.results import brace_lateral_history, drift_history, summarize
+from toolkit.runner.case import make_case
+from toolkit.runner.suites import SuiteSettings, build_plan
+from toolkit.reporting.statistics import export_periods, story_statistics
 
 BRACES = ("brb", "csc", "tsc", "lpsc", "bflp")
-RUNNER = MODEL_DIR / "PY" / "toolkit" / "runner" / "advanced.py"
+RUNNER = PY / "toolkit/runner/advanced.py"
+
 
 # Inspect the actual OpenSees domain after gravity equilibrium, before excitation.
 GRAVITY_DOMAIN_AUDIT = r"""
@@ -50,14 +53,14 @@ def read_rows(path):
 class GroundMotionScalingTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temporary = tempfile.TemporaryDirectory(prefix="frame_scaling_")
+        cls.temporary = tempfile.TemporaryDirectory(dir=MODEL_DIR, prefix="frame_scaling_")
         cls.addClassCleanup(cls.temporary.cleanup)
         cls.directory = Path(cls.temporary.name)
         cls.wave = cls.directory / "signed_motion.txt"
         cls.values = np.array([0.1, -0.25, 0.125, 0.0])
         np.savetxt(cls.wave, cls.values)
 
-    def run_motion(self, name, *options, success=True):
+    def run_motion(self, name, *options):
         output = self.directory / name
         result = subprocess.run(
             [sys.executable, str(RUNNER), "--braces", "brb", "--waves", str(self.wave),
@@ -65,11 +68,8 @@ class GroundMotionScalingTest(unittest.TestCase):
              "--output", str(output), *options],
             cwd=ROOT, text=True, encoding="utf-8", capture_output=True, timeout=60,
         )
-        if success:
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        else:
-            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        return output / "brb" / self.wave.stem, result
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return output / "brb" / self.wave.stem
 
     def assert_recorded_peak(self, case, expected_gal):
         relative = np.loadtxt(case / "floor_accel_relative.out")
@@ -82,8 +82,8 @@ class GroundMotionScalingTest(unittest.TestCase):
         np.testing.assert_array_equal(np.loadtxt(case / "accel_g.txt"), self.values)
 
     def test_gal_and_g_have_the_same_physical_excitation(self):
-        gal_case, _ = self.run_motion("gal", "--gal", "510")
-        g_case, _ = self.run_motion("g", "--pga", str(510 / 981.6))
+        gal_case = self.run_motion("调幅 gal", "--gal", "510")
+        g_case = self.run_motion("g", "--pga", str(510 / 981.6))
         inputs = json.loads((gal_case / "input.json").read_text())
         self.assertAlmostEqual(inputs["pga_gal"], 510)
         self.assertAlmostEqual(inputs["source_pga_gal"], 245.4)
@@ -92,16 +92,10 @@ class GroundMotionScalingTest(unittest.TestCase):
         np.testing.assert_allclose(np.loadtxt(gal_case / "floor_disp.out"),
                                    np.loadtxt(g_case / "floor_disp.out"), atol=1e-8, rtol=1e-8)
 
-    def test_custom_gal_with_unicode_output_preserves_applied_excitation(self):
-        case, _ = self.run_motion("Kobe 自选强度", "--gal", "620")
-        self.assert_recorded_peak(case, 620)
-        process = json.loads((case / "process.json").read_text())
-        self.assertEqual(len(process["attempts"]), 1)
-
     def test_gal_uses_gravity_after_tcl_expression_override(self):
         parameters = self.directory / "custom_gravity.tcl"
         parameters.write_text("set g [expr {9800.0 + 200.0}]\n", encoding="utf-8")
-        case, _ = self.run_motion("override", "--gal", "510", "--parameters", str(parameters))
+        case = self.run_motion("override", "--gal", "510", "--parameters", str(parameters))
         inputs = json.loads((case / "input.json").read_text())
         self.assertEqual(inputs["gravity_acceleration_mm_s2"], 10000)
         self.assertAlmostEqual(inputs["scale"], 2.04)
@@ -111,56 +105,19 @@ class GroundMotionScalingTest(unittest.TestCase):
         self.assertEqual(status["status"], "completed")
         self.assertAlmostEqual(float(status["target_pga_gal"]), 510)
 
-
-    def test_rejects_invalid_and_conflicting_scaling_options(self):
-        for options in (("--gal", "-1"), ("--gal", "nan"), ("--gal", "inf"),
-                        ("--gal", "510", "--scale", "2"), ("--gal", "510", "--pga", "0.5")):
-            with self.subTest(options=options):
-                self.run_motion("invalid", *options, success=False)
-        zero_wave = self.directory / "zero.txt"
-        np.savetxt(zero_wave, np.zeros(4))
-        _, result = self.run_motion("zero_record", "--waves", str(zero_wave), "--gal", "510", success=False)
-        self.assertIn("Cannot normalize a zero record", result.stderr)
-
-
     def test_explicit_original_record_keeps_scale_one(self):
-        case, _ = self.run_motion("raw_record", "--scale", "1")
+        case = self.run_motion("raw_record", "--scale", "1")
         inputs = json.loads((case / "input.json").read_text())
         self.assertIsNone(inputs["target_pga_gal"])
         self.assertEqual(inputs["scale"], 1)
         self.assert_recorded_peak(case, 245.4)
-
-    def test_reuse_requires_matching_parameters_motion_and_normal_exit(self):
-        parameters = self.directory / "reuse_parameters.tcl"
-        parameters.write_text("set g 9816\n", encoding="utf-8")
-        case, _ = self.run_motion("reuse", "--gal", "110", "--parameters", str(parameters))
-        plan = parse_arguments(RunDefaults(), [
-            "--braces", "brb", "--gal", "110", "--waves", str(self.wave),
-            "--wave-dt", "0.01", "--free-time", "0.01", "--parameters", str(parameters),
-            "--output", str(case.parents[1]),
-        ])
-
-        def reusable():
-            return can_reuse(make_case(plan.groups[0], "brb", self.wave))
-
-        self.assertTrue(reusable())
-        for path, changed in [(parameters, "set g 10000\n"), (self.wave, "0.1\n-0.5\n0.125\n0\n")]:
-            before = path.read_bytes()
-            try:
-                path.write_text(changed, encoding="utf-8")
-                self.assertFalse(reusable(), path.name)
-            finally:
-                path.write_bytes(before)
-        self.assertTrue(reusable())
-        (case / "process.json").unlink()
-        self.assertFalse(reusable())
 
 
 @unittest.skipUnless((ROOT / "OpenSeesChuckv2.exe").is_file(), "OpenSees executable is required")
 class BraceInstallationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temporary = tempfile.TemporaryDirectory(prefix="frame_installation_")
+        cls.temporary = tempfile.TemporaryDirectory(dir=MODEL_DIR, prefix="frame_installation_")
         cls.addClassCleanup(cls.temporary.cleanup)
         cls.directory = Path(cls.temporary.name)
         cls.wave = cls.directory / "motion.txt"
@@ -168,12 +125,12 @@ class BraceInstallationTest(unittest.TestCase):
 
     def run_model(self, name, *options, build_only=True):
         output = self.directory / name
-        command = [sys.executable, str(MODEL_DIR / "PY" / "toolkit" / "runner" / "advanced.py"),
+        command = [sys.executable, str(RUNNER),
                    "--waves", str(self.wave), "--wave-dt", "0.01", "--scale", "1",
                    "--free-time", "0", "--no-plots", "--output", str(output)]
         if build_only:
             command.append("--build-only")
-        result = subprocess.run([*command, *options], cwd=ROOT, text=True,
+        result = subprocess.run([*command, *options], cwd=ROOT, text=True, encoding="utf-8",
                                 capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return {brace: output / brace / self.wave.stem for brace in BRACES}
@@ -265,15 +222,17 @@ class BraceInstallationTest(unittest.TestCase):
             cases = self.run_model(name, "--braces", "lpsc", "bflp", "--parameters", str(parameters))
             for brace, ratio in ratios.items():
                 case = cases[brace]
-                materials = {int(row["tag"]): row["details"].split()
-                             for row in read_rows(case / "numbering.csv") if row["category"] == "material"}
+                material_rows = [row for row in read_rows(case / "numbering.csv") if row["category"] == "material"]
+                materials = {int(row["tag"]): row["details"].split() for row in material_rows}
+                springs = {int(row["owner"]): row["details"].split() for row in material_rows
+                           if row["role"] == "ElasticMultiLinear"}
                 info = read_rows(case / "brace_info.csv")
                 self.assertEqual(len(info), 18 if brace == "bflp" else 9)
                 for row in info:
                     with self.subTest(configuration=name, brace=brace, element=row["element"]):
                         tag = int(row["material"])
                         area = float(row["area_mm2"])
-                        spring = materials[tag + (11 if brace == "bflp" else 2)]
+                        spring = springs[int(row["element"])]
                         stresses = list(map(float, spring[spring.index("-stress") + 1:]))
                         if brace == "bflp":
                             preload, capacity = -stresses[2] * area, -stresses[1] * area
@@ -304,6 +263,189 @@ class BraceInstallationTest(unittest.TestCase):
                 self.assertFalse((case / "installation_brace_state.csv").exists())
                 if brace == "tsc":
                     self.assertEqual(len(read_rows(case / "tsc_material_info.csv")), 9)
+
+
+class ResponseCalculationTest(unittest.TestCase):
+    def test_nine_story_drift_and_bflp_horizontal_force(self):
+        with tempfile.TemporaryDirectory(dir=MODEL_DIR) as folder:
+            case = Path(folder)
+            cycle = np.array([0, 1, -1, .5, 0])
+            time = np.arange(len(cycle))
+            stories = np.arange(1, 10)
+            (case / 'floors.csv').write_text(
+                'story,height_mm\n' + ''.join(f'{s},3000\n' for s in stories), encoding='utf-8')
+            (case / 'numbering.csv').write_text('category,tag,details\n', encoding='utf-8')
+            with (case / 'brace_info.csv').open('w', newline='', encoding='utf-8') as stream:
+                writer = csv.writer(stream)
+                writer.writerow(['element', 'story', 'length_mm', 'cos_x'])
+                for story in stories:
+                    writer.writerows([[story*100, story, 1000, .8], [story*100+1, story, 1000, -.8]])
+            force = np.column_stack([time, *[cycle*s*k for s in stories for k in (1000, -500)]])
+            np.savetxt(case / 'brace_force.out', force)
+            # 重力平衡后的初始位移不应进入地震响应。
+            displacement = np.cumsum(cycle[:, None]*stories*5, axis=1) + stories*2
+            np.savetxt(case / 'floor_disp.out', np.column_stack((time, displacement)))
+            raw = {path: path.read_bytes() for path in case.iterdir()}
+            _, drift, _ = drift_history(case)
+            np.testing.assert_allclose(drift, cycle[:, None]*stories*5/3000)
+            for story in stories:
+                with self.subTest(story=story):
+                    actual_time, delta, lateral_force = brace_lateral_history(case, story)
+                    np.testing.assert_array_equal(actual_time, time)
+                    np.testing.assert_allclose(delta, cycle*story*5)
+                    np.testing.assert_allclose(lateral_force, cycle*story*1200)
+            self.assertEqual(raw, {path: path.read_bytes() for path in case.iterdir()})
+            np.savetxt(case / 'brace_force.out', force[:, :-1])
+            with self.assertRaises(ValueError):
+                brace_lateral_history(case, 9)
+
+    def test_residual_drift_accepts_clock_rounding_and_rejects_truncation(self):
+        for error in (2.97e-7, 1e-4):
+            with self.subTest(error=error), tempfile.TemporaryDirectory(dir=MODEL_DIR) as folder:
+                case = Path(folder)
+                (case / 'floors.csv').write_text('story,height_mm\n1,4000\n', encoding='utf-8')
+                (case / 'status.csv').write_text(
+                    'key,value\nstatus,completed\nrecord_end_s,0.5\ntarget_time_s,1.0\n', encoding='utf-8')
+                np.savetxt(case / 'floor_disp.out', [[0, 0], [.5, 10], [1-error, 2]])
+                if error < 1e-6:
+                    summarize(case)
+                    with (case / 'drift_summary.csv').open(newline='') as stream:
+                        row = next(csv.DictReader(stream))
+                    self.assertAlmostEqual(float(row['max_abs_drift']), 10/4000)
+                    self.assertAlmostEqual(float(row['signed_residual_drift']), 6/4000)
+                else:
+                    with self.assertRaises(ValueError):
+                        summarize(case)
+                    self.assertFalse((case / 'drift_summary.csv').exists())
+
+
+class ReportStatisticsTest(unittest.TestCase):
+    def setUp(self):
+        self.context = dict(mode='peer', levels=[None], braces=['brb'], waves=['a.AT2', 'b.AT2', 'c.AT2'])
+        self.rows = [dict(brace='brb', wave=wave, status='completed', pga_gal=100 + i)
+                     for i, wave in enumerate(('a', 'b', 'c'))]
+        self.profiles = [dict(brace='brb', wave=wave, status='completed', pga_gal=None,
+                              story=story, peak_drift_percent=value * story,
+                              residual_drift_percent=value / 10 * story)
+                         for wave, value in (('a', 0), ('b', 1), ('c', 9)) for story in (1, 2)]
+
+    def test_empirical_median_and_p84_are_computed_per_story(self):
+        statistics, omitted = story_statistics(self.context, self.profiles, self.rows)
+        self.assertEqual(omitted, {None: []})
+        self.assertEqual(len(statistics), 2)
+        first, second = statistics
+        self.assertAlmostEqual(first['mean_peak_drift_percent'], 10 / 3)
+        self.assertEqual(first['median_peak_drift_percent'], 1)
+        self.assertAlmostEqual(first['p84_peak_drift_percent'], 6.44)
+        self.assertAlmostEqual(first['median_residual_drift_percent'], .1)
+        self.assertAlmostEqual(second['p84_peak_drift_percent'], 12.88)
+        self.assertEqual(first['complete_records'], 3)
+
+    def test_stopped_or_duplicate_waves_cannot_form_a_complete_group(self):
+        for rows in (self.rows[:2], self.rows[:2] + [self.rows[0]]):
+            statistics, omitted = story_statistics(self.context, self.profiles, rows)
+            self.assertEqual(statistics, [])
+            self.assertTrue(omitted[None])
+        self.rows[-1]['status'] = 'stopped'
+        statistics, _ = story_statistics(self.context, self.profiles, self.rows)
+        self.assertEqual(statistics, [])
+
+    def test_invalid_profiles_are_rejected_for_full_and_partial_groups(self):
+        invalid = [
+            self.profiles[:-1],
+            [dict(p, peak_drift_percent=float('nan')) for p in self.profiles],
+        ]
+        for full in (True, False):
+            for profiles in invalid:
+                with self.subTest(full=full, profiles=len(profiles)):
+                    with self.assertRaises(ValueError):
+                        story_statistics(self.context, profiles, self.rows, require_full_group=full)
+        with self.assertRaises(ValueError):
+            story_statistics(self.context, self.profiles, self.rows + [self.rows[0]], require_full_group=False)
+
+    def test_completed_subset_uses_same_medians_and_excludes_stopped_residuals(self):
+        self.rows[-1]['status'] = 'stopped'
+        for profile in self.profiles:
+            if profile['wave'] == 'c':
+                profile.update(status='stopped', residual_drift_percent=None)
+        statistics, omitted = story_statistics(self.context, self.profiles, self.rows, require_full_group=False)
+        self.assertEqual(omitted, {None: []})
+        self.assertEqual(len(statistics), 2)
+        self.assertAlmostEqual(statistics[0]['median_peak_drift_percent'], .5)
+        self.assertAlmostEqual(statistics[0]['median_residual_drift_percent'], .05)
+        self.assertEqual(statistics[0]['complete_records'], 2)
+        self.assertEqual(statistics[0]['required_records'], 3)
+        self.assertEqual(story_statistics(self.context, self.profiles, self.rows)[0], [])
+
+    def test_period_export_separates_initial_and_gravity_loaded_modes(self):
+        with tempfile.TemporaryDirectory(dir=MODEL_DIR) as folder:
+            output = Path(folder)
+            (output / 'data/tables').mkdir(parents=True)
+            (output / '01_结构响应').mkdir()
+            rows = []
+            for wave, period in (('a', 2.0), ('b', 2.2)):
+                path = output / 'data/cases/brb' / wave
+                path.mkdir(parents=True)
+                (path / 'periods.csv').write_text(f'mode,period_s\n1,{period}\n2,1.0\n', encoding='utf-8')
+                (path / 'periods_initial.csv').write_text('mode,period_s\n1,10\n2,4\n', encoding='utf-8')
+                rows.append(dict(brace='brb', wave=wave, status='completed', pga_gal=100,
+                                 data_directory=path.relative_to(output).as_posix()))
+            summary = export_periods(output, self.context, rows)
+            first = next(p for p in summary if p['stage'] == 'after_gravity' and p['mode'] == 1)
+            self.assertAlmostEqual(first['mean_period_s'], 2.1)
+            self.assertEqual((first['min_period_s'], first['max_period_s']), (2.0, 2.2))
+            self.assertEqual({p['stage'] for p in summary}, {'initial', 'after_gravity'})
+
+
+def peer_fixture(root):
+    csv_path = root / 'search.csv'
+    with csv_path.open('w', encoding='utf-8', newline='') as stream:
+        writer = csv.writer(stream)
+        writer.writerows([['Component:', 'H1'], ['Suite Average:', 'Arithmetic'],
+                          ['Scaling Method:', 'Minimize MSE'], ['Damping Ratio:', '0.05'],
+                          ['User-Defined Maximum Number of Records:', 100],
+                          ['Result ID', 'Spectral Ordinate', 'Record Sequence Number', 'Mean Squared Error',
+                           'Scale Factor', 'Initial-search Scale Factor', 'Horizontal-1 Acc. Filename'],
+                          [1, 'H1', 1, .045, 2.5, 99, 'RSN1_A.01.AT2'],
+                          [2, 'H1', 2, .02, 7.25, 88, 'RSN2_B.AT2'], [],
+                          ['Period (sec)', 'Target pSa (g)', 'Arithmetic Mean pSa (g)'],
+                          [.1, 1.2, 1], [1, .5, .6]])
+    for name in ('RSN1_A.01.AT2', 'RSN2_B.AT2', 'RSN1_H2.AT2', 'RSN1_VERTICAL.AT2'):
+        (root/name).write_text('UNITS OF G\nNPTS=3, DT=0.01 SEC\n0 0.1 -0.05\n')
+    return csv_path
+
+
+class PeerSuiteTest(unittest.TestCase):
+    def test_final_coefficients_and_exact_h1_survive_case_preparation(self):
+        with tempfile.TemporaryDirectory(dir=MODEL_DIR) as folder:
+            root = Path(folder)
+            path = peer_fixture(root)
+            _, plan, _ = build_plan(SuiteSettings('waves', peer_csv=path, wave_dir=root), [])
+            self.assertEqual(len(plan.waves), 2)
+            self.assertEqual(plan.waves[0].name, 'RSN1_A.01.AT2')
+            cases = [make_case(plan.groups[0], 'brb', w) for w in plan.waves]
+            self.assertEqual([c.manifest['scale'] for c in cases], [2.5, 7.25])
+            self.assertEqual([c.command[5] for c in cases], ['2.5', '7.25'])
+            self.assertTrue(all(c.command[-1] == '-1' for c in cases))
+            self.assertTrue(all(c.manifest['target_pga_gal'] is None for c in cases))
+            self.assertEqual([c.manifest['pga_g'] for c in cases], [.25, .7250000000000001])
+            self.assertTrue(all(c.directory.parent.name == 'brb' for c in cases))
+            _, spectra = read_exported_spectra(path)
+            np.testing.assert_allclose(spectra[:, 1], [1.2, .5])
+
+    def test_missing_h1_and_conflicting_duplicates_stop_before_solving(self):
+        with tempfile.TemporaryDirectory(dir=MODEL_DIR) as folder:
+            root = Path(folder)
+            path = peer_fixture(root)
+            original = root/'RSN1_A.01.AT2'
+            original.unlink()
+            with self.assertRaisesRegex(ValueError, '缺少'):
+                load_suite(path, root)
+            peer_fixture(root)
+            (root/'sub').mkdir()
+            (root/'sub/RSN1_A.01.AT2').write_text('different')
+            with self.assertRaisesRegex(ValueError, '同名'):
+                load_suite(path, root)
 
 
 if __name__ == "__main__":

@@ -4,15 +4,34 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass, field
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 import time
 from typing import Callable, TextIO
 
 from .case import PreparedCase
-from .config import ROOT
+from .config import MODEL_DIR, ROOT
 
 NATIVE_ACCESS_VIOLATION = 0xC0000005
+
+
+def run_renderer(module: str, request: Path) -> int:
+    """在独立进程串行绘图，转发输出，并在中断时回收子进程。"""
+    environment = dict(os.environ, MPLBACKEND='Agg', PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1')
+    command = [sys.executable, '-u', '-m', module, str(request)]
+    with subprocess.Popen(command, cwd=MODEL_DIR / 'PY', env=environment,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, encoding='utf-8', errors='replace') as process:
+        try:
+            for line in process.stdout:
+                print(line, end='', flush=True)
+            return process.wait()
+        except BaseException:
+            process.terminate()
+            process.wait()
+            raise
 
 
 def latest_recorded_time(case_dir: Path) -> str:

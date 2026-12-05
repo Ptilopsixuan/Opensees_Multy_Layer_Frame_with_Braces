@@ -10,8 +10,8 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 
-from .figures import COLORS, save_csv
-from toolkit.results import RESIDUAL_METHOD, table
+from toolkit.ploter.plot_results_comparison import COLORS
+from toolkit.results import RESIDUAL_METHOD, save_csv, table
 
 
 STATISTICS_NOTE = (

@@ -30,7 +30,7 @@ def main(argv=None) -> int:
     if not (MODEL_PY / "toolkit" / "runner" / "suites.py").is_file():
         raise FileNotFoundError(f"找不到多层框架模型入口：{MODEL_PY}")
     sys.path.insert(0, str(MODEL_PY))
-    from toolkit.console import configure_console                       # type: ignore
+    from toolkit import configure_console                       # type: ignore
     from toolkit.runner.suites import SuiteSettings, main as run_suite  # type: ignore
 
     configure_console()

@@ -1,7 +1,7 @@
 """功能三：绘制指定地震动的加速度时程。修改下面的 SETTINGS 后直接运行。"""
 from toolkit.ploter.wave_time_history import WavePlotSettings, main
 from toolkit.runner.config import MODEL_DIR, ROOT
-from toolkit.console import configure_console
+from toolkit import configure_console
 
 
 SETTINGS = WavePlotSettings(

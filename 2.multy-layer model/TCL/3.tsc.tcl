@@ -20,8 +20,7 @@ proc make_tsc {Fy elementTag L h theta} {
     if {$k2 <= 0 || $k2 >= $k1} {error "TSC $elementTag: invalid activation stiffnesses"}
     set requestedBeta [expr {2*$Ffri/($Fy*(1-$k2/$k1))}]
     if {$requestedBeta <= 0} {error "TSC $elementTag: non-positive flag beta"}
-    # The shorter first-story core slightly exceeds beta=1 with current inputs.
-    # Use the limiting recentering flag and expose the exact spacing change.
+
     set beta [expr {min(1.0,$requestedBeta)}]
     set actualSpacing [expr {$beta*$Fy*(1-$k2/$k1)}]
     set reduction [expr {100*(2*$Ffri-$actualSpacing)/(2*$Ffri)}]

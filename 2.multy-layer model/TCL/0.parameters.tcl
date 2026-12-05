@@ -16,8 +16,7 @@ set rigidStiffnessFactor 10.0
 # ======================================================================
 # H sections: {depth flangeWidth webThickness腹板 flangeThickness翼缘}, in mm.
 # User-supplied rolled-H schedule, common to all five brace models, stories 1-9.
-# Full H x B x tw x tf dimensions and references are listed in ../README.md.
-# The Tcl lists below use the conventional H B tw tf order.
+
 # Braced-bay columns.
 set columnShapes {
     {498.0 432.0 45.0 70.0}
@@ -30,15 +29,6 @@ set columnShapes {
     {400.0 400.0 13.0 21.0}
     {400.0 400.0 13.0 21.0}
 }
-    # {458.0 417.0 30.0 50.0}
-    # {458.0 417.0 30.0 50.0}
-    # {428.0 407.0 20.0 35.0}
-    # {428.0 407.0 20.0 35.0}
-    # {400.0 400.0 13.0 21.0}
-    # {400.0 400.0 13.0 21.0}
-    # {350.0 350.0 12.0 19.0}
-    # {350.0 350.0 12.0 19.0}
-    # {350.0 350.0 12.0 19.0}
 
 # Braced-bay beams.
 set beamShapes {
@@ -52,17 +42,9 @@ set beamShapes {
     {400.0 200.0 8.0 13.0}
     {400.0 150.0 8.0 13.0}
 }
-    # {400.0 200.0 8.0 13.0}
-    # {400.0 200.0 8.0 13.0}
-    # {400.0 150.0 8.0 13.0}
-    # {400.0 150.0 8.0 13.0}
-    # {400.0 150.0 8.0 13.0}
-    # {400.0 150.0 8.0 13.0}
-    # {400.0 150.0 8.0 13.0}
-    # {400.0 150.0 8.0 13.0}
-    # {350.0 175.0 7.0 11.0}
 
 # Gravity-bay columns.
+set gravityColumnMultiplier 7.0
 set gravityColumnShapes {
     {458.0 417.0 30.0 50.0}
     {458.0 417.0 30.0 50.0}
@@ -74,18 +56,9 @@ set gravityColumnShapes {
     {350.0 350.0 12.0 19.0}
     {350.0 350.0 12.0 19.0}
 }
-    # {428.0 407.0 20.0 35.0}
-    # {428.0 407.0 20.0 35.0}
-    # {414.0 405.0 18.0 28.0}
-    # {414.0 405.0 18.0 28.0}
-    # {350.0 350.0 12.0 19.0}
-    # {350.0 350.0 12.0 19.0}
-    # {300.0 300.0 10.0 15.0}
-    # {300.0 300.0 10.0 15.0}
-    # {300.0 300.0 10.0 15.0}
 
-set gravityColumnMultiplier 7.0
-# Gravity-bay beams: HN350x175 at stories 1-8; HN300x150 at the roof.
+# Gravity-bay beams.
+set gravityBeamMultiplier 6.5
 set gravityBeamShapes {
     {396.0 199.0 7.0 11.0}
     {396.0 199.0 7.0 11.0}
@@ -97,17 +70,7 @@ set gravityBeamShapes {
     {396.0 199.0 7.0 11.0}
     {350.0 175.0 7.0 11.0}
 }
-    # {350.0 175.0 7.0 11.0}
-    # {350.0 175.0 7.0 11.0}
-    # {350.0 175.0 7.0 11.0}
-    # {350.0 175.0 7.0 11.0}
-    # {350.0 175.0 7.0 11.0}
-    # {350.0 175.0 7.0 11.0}
-    # {350.0 175.0 7.0 11.0}
-    # {350.0 175.0 7.0 11.0}
-    # {300.0 150.0 6.5 9.0}
 
-set gravityBeamMultiplier 6.5
 # Square tubes at brace ends: {outerWidth thickness}.
 set rigidBraceShapes {
     {400.0 25.0} {400.0 25.0} {400.0 25.0}
@@ -123,6 +86,7 @@ set frameG 79000.0
 set columnFy 379.5
 set beamFy 379.5
 set steelHardening 0.01
+
 # Section depth is along local z, so local Iy is the strong-axis inertia.
 set webFibersDepth 4
 set webFibersThickness 2

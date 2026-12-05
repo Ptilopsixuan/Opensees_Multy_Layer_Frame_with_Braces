@@ -1,14 +1,19 @@
-"""Build a response summary and an index for this invocation's completed cases."""
+"""专项流程的数值报告、响应绘图及独立绘图进程。"""
 from __future__ import annotations
 
+import argparse
 import csv
+import faulthandler
 import json
 from pathlib import Path
+import traceback
 
 import numpy as np
 
+from .case import read_status
+from .config import RunPlan
+from .solver import run_renderer
 from toolkit.ploter.plot_results_comparison import COLORS, comparison_condition, load_case
-
 
 SUMMARY_FIELDS = (
     "pga_gal", "brace", "wave", "reached_time_s", "peak_story_drift_percent", "peak_story",
@@ -175,3 +180,175 @@ def plot_overviews(output: Path, profiles: dict, note: str = "") -> None:
             filename = "residual_drift_all_levels.png" if residual else "max_drift_all_levels.png"
             fig.savefig(output / (prefix+filename), dpi=180)
             plt.close(fig)
+
+
+def plot_case_results(args: argparse.Namespace, case_dir: Path) -> None:
+    from toolkit.ploter.responses import plot_case_responses
+    from toolkit.ploter.plot_brace_hysteresis import plot_brace_hysteresis
+    plot_case_responses(case_dir)
+    plot_brace_hysteresis(case_dir, x_axis=args.x_axis, reference_story=args.story)
+
+
+def plot_stopped_hysteresis(outcomes: list[dict], story: int = 1,
+                            x_axis: str = "story_drift") -> list[str]:
+    """Keep stopped histories visible, without treating them as complete analyses."""
+    from toolkit.ploter.plot_brace_hysteresis import plot_brace_hysteresis
+
+    errors = []
+    required = ("status.csv", "floor_disp.out", "floors.csv", "brace_info.csv",
+                "numbering.csv", "brace_force.out", "brace_deformation.out")
+    for outcome in outcomes:
+        if outcome["status"] != "failed":
+            continue
+        directory = Path(outcome["case_directory"])
+        if not all((directory / name).is_file() for name in required):
+            continue
+        if read_status(directory).get("status") != "failed":
+            continue
+        try:
+            print(f"Plotting stopped response (INCOMPLETE): {directory}", flush=True)
+            plot_brace_hysteresis(directory, x_axis=x_axis, reference_story=story)
+        except (OSError, ValueError) as exc:
+            errors.append(f"Stopped hysteresis {directory}: {exc}")
+    return errors
+
+
+def plot_run_results(args: argparse.Namespace, waves: list[Path], cases: dict) -> None:
+    """Plot only this invocation's successful cases after the analyses finish."""
+    from toolkit.ploter.plot_frame_geometry import plot_case_geometry
+
+    output = args.output.resolve()
+    if not args.build_only:
+        from toolkit.ploter.plot_results_comparison import load_case, plot_comparison
+        from toolkit.ploter.wave_time_history import plot_wave_time_history
+
+        motion_rows = []
+        for wave in waves:
+            braces = [brace for brace in args.braces if (brace, wave.stem) in cases]
+            selected = [cases[brace, wave.stem] for brace in braces]
+            if not selected:
+                continue
+            if len(selected) > 1:
+                loaded = [load_case(path, brace, args.story) for brace, path in zip(braces, selected)]
+                prefix = wave.stem + "_" if len(waves) > 1 else ""
+                plot_comparison(loaded, output, args.story, prefix)
+                print(f"Saved response comparisons: {wave.stem}", flush=True)
+            # Plot the exact saved acceleration used in the analyses, including
+            # truncation and amplitude scaling, with the model's actual g.
+            inputs = json.loads((selected[0] / "input.json").read_text(encoding="utf-8"))
+            status = read_status(selected[0])
+            motion = plot_wave_time_history(selected[0] / "accel_g.txt", output,
+                                            gravity=float(status["gravity_acceleration_mm_s2"]),
+                                            wave_dt=inputs["wave_dt_s"], scale=inputs["scale"],
+                                            wave_name=wave.stem)
+            motion_rows.append(motion)
+            print(f"Saved: {motion['image']}", flush=True)
+        with (output / "wave_summary.csv").open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=list(motion_rows[0]))
+            writer.writeheader()
+            writer.writerows(motion_rows)
+
+    # Both diagrams use this completed run's geometry and constraints.
+    single = next((brace for brace in args.braces if brace != "bflp"), None)
+    representatives = ([single] if single else []) + (["bflp"] if "bflp" in args.braces else [])
+    for brace in representatives:
+        case_dir = next((cases[brace, wave.stem] for wave in waves if (brace, wave.stem) in cases), None)
+        if case_dir is None:
+            continue
+        for path in plot_case_geometry(case_dir, brace, output):
+            print(f"Saved: {path}", flush=True)
+
+
+def _plot_results(plan: RunPlan, completed: dict) -> list[str]:
+
+    errors = []
+    for i, group in enumerate(plan.groups):
+        cases = {(brace, wave.stem): completed[i, brace, wave.stem]
+                 for brace in plan.args.braces for wave in plan.waves if (i, brace, wave.stem) in completed}
+        if not cases:
+            continue
+        if not group.build_only:
+            for path in cases.values():
+                try:
+                    print(f"Plotting case: {path}", flush=True)
+                    plot_case_results(group, path)
+                except Exception as exc:
+                    errors.append(f"{path}: {exc}")
+                    traceback.print_exc()
+        try:
+            print(f"Plotting comparisons and frame diagrams: {group.output}", flush=True)
+            plot_run_results(group, plan.waves, cases)
+        except Exception as exc:
+            errors.append(f"{group.output}: {exc}")
+            traceback.print_exc()
+    return errors
+
+
+def render_in_subprocess(plan, completed: dict, outcomes: list[dict]) -> list[str]:
+    request = plan.output / "plot_request.json"
+    response = plan.output / "plot_result.json"
+    payload = {
+        "output": str(plan.output), "story": plan.args.story, "braces": list(plan.args.braces),
+        "build_only": plan.args.build_only,
+        "groups": [{"output": str(group.output), "braces": list(group.braces),
+                    "build_only": group.build_only, "story": group.story,
+                    "x_axis": group.x_axis} for group in plan.groups],
+        "waves": [str(wave) for wave in plan.waves],
+        "completed": [[i, brace, wave, str(path)] for (i, brace, wave), path in completed.items()],
+        "outcomes": outcomes,
+    }
+    request.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    response.unlink(missing_ok=True)
+    print("Rendering in a fresh Python process (Agg backend).", flush=True)
+    code = run_renderer('toolkit.runner.report', request)
+    errors = []
+    if response.exists():
+        errors = json.loads(response.read_text(encoding="utf-8"))["errors"]
+    if code != 0 and not errors:
+        errors.append(f"Plot process exited 0x{code & 0xffffffff:08x}; "
+                      f"see {plan.output / 'plot_fault.log'}. Recover with --plots-only.")
+    if code == 0 and not response.exists():
+        errors.append("Plot process did not write plot_result.json")
+    return errors
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("request", type=Path)
+    request = parser.parse_args().request
+    payload = json.loads(request.read_text(encoding="utf-8"))
+    output = Path(payload["output"])
+    errors = []
+    with (output / "plot_fault.log").open("a", encoding="utf-8") as fault:
+        faulthandler.enable(file=fault, all_threads=True)
+        try:
+            # Initialize before loading histories, independent of the solver process.
+            import matplotlib
+            matplotlib.use("Agg", force=True)
+            import matplotlib.pyplot  # noqa: F401
+
+
+            groups = [argparse.Namespace(**{**group, "output": Path(group["output"])})
+                      for group in payload["groups"]]
+            args = argparse.Namespace(story=payload["story"], build_only=payload["build_only"],
+                                      braces=payload["braces"])
+            plan = RunPlan(args, groups, [Path(wave) for wave in payload["waves"]], output)
+            completed = {(i, brace, wave): Path(path) for i, brace, wave, path in payload["completed"]}
+            errors.extend(_plot_results(plan, completed))
+            if not args.build_only:
+                errors.extend(plot_stopped_hysteresis(payload["outcomes"], story=args.story,
+                                                      x_axis=groups[0].x_axis))
+                write_report(output, payload["outcomes"], story=args.story, make_plots=True)
+        except Exception as exc:
+            errors.append(f"Rendering: {exc}")
+            traceback.print_exc()
+        finally:
+            faulthandler.disable()
+    (output / "plot_result.json").write_text(json.dumps({"errors": errors}, indent=2), encoding="utf-8")
+    return int(bool(errors))
+
+
+if __name__ == '__main__':
+    from toolkit import configure_console
+    configure_console()
+    raise SystemExit(main())

@@ -44,16 +44,16 @@ proc make_bflp {Fy elementTag L h theta} {
     addMaterial $elementTag Parallel [expr {$mat+9}] [expr {$mat+7}] [expr {$mat+8}]
 
     # Spring branch: sleeve opening followed by disc-spring compression.
-    # addMaterial $elementTag ElasticPPGap [expr {$mat+10}] [expr {$E*10000.0}] [expr {$fu*10000.0}] 0.0
+    # addMaterial $elementTag ElasticPPGap [expr {$mat+11}] [expr {$E*10000.0}] [expr {$fu*10000.0}] 0.0
     set strains [list [expr {-1.0}] [expr {-$ecomp}] [expr {-$eopen}] 0.0 1.0]
     set stresses [list [expr {-2*$FuSpr/$area}] [expr {-$FuSpr/$area}] [expr {-$Fpre/$area}] 0.0 [expr {$ksleeve*$L/$area}]]
-    addMaterial $elementTag ElasticMultiLinear [expr {$mat+11}] -strain {*}$strains -stress {*}$stresses
+    addMaterial $elementTag ElasticMultiLinear [expr {$mat+10}] -strain {*}$strains -stress {*}$stresses
     # addMaterial $elementTag Parallel [expr {$mat+12}] [expr {$mat+11}] [expr {$mat+10}]
 
     # Compression stop engages once the disc-spring stack is compacted.
     # addMaterial $elementTag ElasticPPGap [expr {$mat+13}] [expr {$E*10000}] [expr {-$fu*10000}] [expr {-$ecomp}]
     # addMaterial $elementTag Parallel [expr {$mat+14}] [expr {$mat+12}] [expr {$mat+13}]
     # addMaterial $elementTag Series $mat [expr {$mat+9}] [expr {$mat+14}]
-    addMaterial $elementTag Series $mat [expr {$mat+9}] [expr {$mat+11}]
+    addMaterial $elementTag Series $mat [expr {$mat+9}] [expr {$mat+10}]
     return [list $area $mat]
 }

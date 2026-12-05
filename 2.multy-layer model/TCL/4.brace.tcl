@@ -1,7 +1,6 @@
 # 3.* files only define procedures; they never source nodes or wipe the domain.
 source [file join $scriptDir "3.${braceType}.tcl"]
 set braceTags {}
-set braceLengths {}
 set braceInfoRows {}
 array unset tscMaterials
 set deferredBraces {}

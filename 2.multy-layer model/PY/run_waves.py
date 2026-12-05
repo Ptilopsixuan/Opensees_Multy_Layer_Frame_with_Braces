@@ -1,7 +1,7 @@
 """功能二：按 PEER CSV 的 H1 和最终 Scale Factor 分析五类支撑。"""
 from toolkit.runner.config import ROOT
 from toolkit.runner.suites import SuiteSettings, main
-from toolkit.console import configure_console
+from toolkit import configure_console
 
 # peer_csv=None 时恢复指定目录的全部 AT2 统一 PGA 模式，gal 才生效。
 SETTINGS = SuiteSettings(

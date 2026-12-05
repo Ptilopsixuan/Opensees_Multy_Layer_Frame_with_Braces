@@ -135,6 +135,8 @@ def plot_brace_hysteresis(case_dir: Path, story: int | None = None, x_axis: str 
 
 
 if __name__ == "__main__":
+    from toolkit import configure_console
+    configure_console()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case_dir", type=Path)
     parser.add_argument("--story", type=int, help="Plot one story; omit to plot all stories")
