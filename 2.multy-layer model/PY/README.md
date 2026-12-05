@@ -45,6 +45,10 @@ python "2.multy-layer model/PY/toolkit/ploter/plot_frame_constraints.py" --brace
 
 计算流程：核对输入 → 复用结果 → 计算缺失工况 → 独立进程串行绘图 → 离线图形报告。默认每工况保存九层滞回总览，BFLP 另保存双撑水平合成总览。
 
-所有 raw 数值、CSV、状态和日志进入报告目录下的 `data/`。图像进入 `01_结构响应/`、`02_支撑滞回/`、`03_输入与模型/`。计算结果的目录结构和日常操作见 [上级 README](../README.md)。地震动反应谱位于项目根目录的 `3.wave spectrum/`。
+所有 raw 数值、CSV、状态和日志进入报告目录下的 `data/`。图像进入 `01_结构响应/`、`02_支撑滞回/`、`03_输入与模型/`。计算结果的目录结构和日常操作见 [上级 README](../README.md)。地震动反应谱脚本位于项目根目录的 `3.wave spectrum/`，其图片与结果 CSV 默认保存到 `3.wave spectrum/output/`。
 
 当前 run_waves.py 默认输入 searchResults13458.csv 与 UnscaledAccRecord13458/，输出 output/03_PEER/searchResults13458/。peer_csv=None 时 gal 才生效。CSV 和记录读取共用 toolkit/peer.py。
+
+`3.wave spectrum/` 保留四个入口：`code_spectrum.py` 绘制规范谱，`spectrum.py` 绘制单条时程与反应谱，`combine_spectrum.py` 仅比较单条反应谱并导出 CSV，`waves_spectrum.py` 绘制 H1 波组、算术平均谱和框架周期。单条谱的计算、调幅与命令行解析集中在 `spectrum.py`；AT2 与 PEER 读取共用本工具包的 `results.py`、`peer.py`。
+
+`4.peer/` 的记录预览、结构分析和 BFLP 局部重算用法见 [README](../../4.peer/README.md)。

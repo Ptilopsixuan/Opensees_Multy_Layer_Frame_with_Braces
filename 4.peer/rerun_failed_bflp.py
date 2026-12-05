@@ -1,7 +1,7 @@
-"""Recompute only the six stopped BFLP records, then refresh their report.
+"""仅重算指定的 BFLP 停止工况，使用原始输入快照并刷新报告。
 
-Uses the existing customized executable and each record's original Tcl/input
-snapshot. Only the base integration step changes. Intended for an unattended run.
+修改顶部参数后运行，或用 --waves、--analysis-dt、--jobs、--output 覆盖。
+只改变基础积分步长；校验新结果后归档旧工况，保留崩溃现场和各次尝试。
 """
 from __future__ import annotations
 
@@ -26,18 +26,21 @@ OUTPUT = HERE / 'output/UnscaledAccRecord13458'
 WAVES = (
     'RSN6798_NIIGATA_TKY007NS',
 )
+ANALYSIS_DT = .0005
+JOBS = 1
+EXECUTABLE_SHA256 = '5d8b14469fd70cb3f5b92cccfc1303b67df3e7eaff387038d4de5ebf83b038d8'
 sys.path.insert(0, str(MODEL_PY))
+
+import numpy as np
+from toolkit import configure_console
+from toolkit.results import history, summarize, table, save_csv
+from toolkit.runner.solver import archive_failed_attempt
 
 
 def dump_json(path: Path, value) -> None:
     temporary = path.with_suffix(path.suffix + '.tmp')
     temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8')
     temporary.replace(path)
-
-
-def load_status(directory: Path) -> dict:
-    with (directory / 'status.csv').open(encoding='utf-8-sig', newline='') as f:
-        return {row['key']: row['value'] for row in csv.DictReader(f)}
 
 
 def append_failure(directory: Path, message: str) -> None:
@@ -47,12 +50,16 @@ def append_failure(directory: Path, message: str) -> None:
         writer.writerow(['message', message])
 
 
-def preflight(output: Path) -> str:
+def preflight(output: Path, waves=WAVES) -> str:
     exe = ROOT / 'OpenSeesChuckv2.exe'
     digest = hashlib.sha256(exe.read_bytes()).hexdigest()
-    if digest != '5d8b14469fd70cb3f5b92cccfc1303b67df3e7eaff387038d4de5ebf83b038d8':
+    if digest != EXECUTABLE_SHA256:
         raise ValueError('The customized executable differs from the one used for the saved analyses')
-    for wave in WAVES:
+    if not waves or len(set(waves)) != len(waves):
+        raise ValueError('地震波列表不能为空或重复')
+    for wave in waves:
+        if Path(wave).name != wave or wave in ('.', '..'):
+            raise ValueError(f'无效的工况名：{wave}')
         old = output / 'data/cases/PEER/bflp' / wave
         if not old.is_dir():
             raise FileNotFoundError(old)
@@ -106,7 +113,6 @@ def solve(stage: Path, command: list[str]) -> dict:
                              elapsed_seconds=time.monotonic()-attempt_started))
         if code & 0xffffffff != 0xc0000005 or attempt == 2:
             break
-        from toolkit.runner.solver import archive_failed_attempt
         archive_failed_attempt(stage)
     process = dict(attempts[-1], command=command, attempts=attempts,
                    elapsed_seconds=time.monotonic()-started)
@@ -114,11 +120,10 @@ def solve(stage: Path, command: list[str]) -> dict:
     return process
 
 
-def validate_and_promote(output: Path, run: Path, wave: str, stage: Path, process: dict) -> dict:
-    from toolkit.results import history, summarize, table
-    import numpy as np
+def validate_and_promote(output: Path, run: Path, wave: str, stage: Path,
+                         process: dict, executable_hash: str) -> dict:
 
-    status = load_status(stage)
+    status = {row['key']: row['value'] for row in table(stage, 'status.csv')}
     inputs = json.loads((stage / 'input.json').read_text(encoding='utf-8'))
     for field, status_name in dict(analysis_dt_s='analysis_dt_s', scale='ground_motion_scale',
             gravity_acceleration_mm_s2='gravity_acceleration_mm_s2', source_pga_g='source_pga_g',
@@ -142,14 +147,14 @@ def validate_and_promote(output: Path, run: Path, wave: str, stage: Path, proces
         append_failure(stage, 'Numerical anomaly in brace force or ratchet history; marked incomplete')
     elif process['return_code'] != 0 and status.get('status') != 'failed':
         append_failure(stage, f"OpenSees exited with {process['return_code_hex']}")
-    status = load_status(stage)
+    status = {row['key']: row['value'] for row in table(stage, 'status.csv')}
     if status.get('status') == 'completed' and process['return_code'] == 0:
         summarize(stage)
     elif status.get('status') != 'failed':
         raise ValueError(f'Unrecognized final solver status: {wave}')
     destination = output / 'data/cases/PEER/bflp' / wave
     archive = output / 'data/history' / run.name / 'PEER/bflp' / wave
-    if destination.parent != output / 'data/cases/PEER/bflp' or wave not in WAVES:
+    if destination.parent != output / 'data/cases/PEER/bflp' or Path(wave).name != wave or wave in ('.', '..'):
         raise ValueError('Unexpected replacement target')
     archive.parent.mkdir(parents=True, exist_ok=True)
     destination.rename(archive)
@@ -163,7 +168,7 @@ def validate_and_promote(output: Path, run: Path, wave: str, stage: Path, proces
     process['relocated_from'] = str(stage)
     dump_json(destination / 'process.json', process)
     dump_json(destination / 'rerun_origin.json', dict(previous_case_directory=str(archive),
-              analysis_dt_s=inputs['analysis_dt_s'], executable_sha256=preflight_executable_hash(),
+              analysis_dt_s=inputs['analysis_dt_s'], executable_sha256=executable_hash,
               changed_setting='base integration step only'))
     return dict(wave=wave, promoted=True, status=status['status'], message=status.get('message', ''),
                 response_end_s=float(floor[-1, 0]), target_time_s=float(status['target_time_s']),
@@ -171,15 +176,9 @@ def validate_and_promote(output: Path, run: Path, wave: str, stage: Path, proces
                 case_directory=str(destination), archive_directory=str(archive))
 
 
-def preflight_executable_hash() -> str:
-    return hashlib.sha256((ROOT / 'OpenSeesChuckv2.exe').read_bytes()).hexdigest()
-
-
 def refresh_report(output: Path, results: list[dict], dt: float) -> None:
-    import numpy as np
     from toolkit.reporting.dashboard import write_dashboard
-    from toolkit.reporting.render import read_response, plot_wave_comparisons, save_csv
-    from toolkit.reporting.render import numeric_row, plot_profiles
+    from toolkit.reporting.render import read_response, plot_wave_comparisons, numeric_row, plot_profiles
     from toolkit.reporting.statistics import write_statistics
     from toolkit.ploter.plot_brace_hysteresis import plot_brace_hysteresis
 
@@ -191,8 +190,8 @@ def refresh_report(output: Path, results: list[dict], dt: float) -> None:
         if outcome['brace'] == 'bflp' and outcome['wave'] in promoted:
             result = promoted[outcome['wave']]
             outcome.update(status=result['status'], message=result['message'], reportable=True, reused=False)
-    with (output / 'data/tables/story_profiles.csv').open(encoding='utf-8-sig', newline='') as f:
-        profiles = [r for r in csv.DictReader(f) if not (r['brace'] == 'bflp' and r['wave'] in promoted)]
+    profiles = [r for r in table(output / 'data/tables', 'story_profiles.csv')
+                if not (r['brace'] == 'bflp' and r['wave'] in promoted)]
     for profile in profiles:
         profile['story'] = int(profile['story'])
         for field in ('pga_gal', 'peak_drift_percent', 'residual_drift_percent'):
@@ -213,8 +212,7 @@ def refresh_report(output: Path, results: list[dict], dt: float) -> None:
                     peak_drift_percent=float(np.abs(response['drift'][:, i]).max()),
                     residual_drift_percent=float(response['residual'][i]) if response['complete'] else None))
             plot_brace_hysteresis(response['path'], output=output/'02_支撑滞回/BFLP/PEER', overview_only=True)
-        # The requested six cases intentionally use a finer integration step.
-        # All physical/input conditions still have to agree for comparison.
+        # 重算允许积分步长不同，其他物理与输入条件仍须一致。
         for response in responses:
             if response['condition']:
                 response['condition'].pop('analysis_dt_s', None)
@@ -239,19 +237,19 @@ def refresh_report(output: Path, results: list[dict], dt: float) -> None:
     additions, assets = write_statistics(output, payload['context'], profiles, rows)
     payload.update(additions, rows=rows, averages=averages)
     payload['assets'] = [a for a in payload['assets'] if a['kind'] != '统计对比'] + assets
-    notice = dict(analysis_dt_s=dt, waves=list(WAVES), results=results,
+    notice = dict(analysis_dt_s=dt, waves=[r['wave'] for r in results], results=results,
                   finished_at=datetime.now().astimezone().isoformat())
-    payload['context']['bflp_six_rerun'] = notice
+    payload['context']['bflp_rerun'] = notice
     request['context'] = payload['context']
     dump_json(logs/'report_data.json', payload)
     dump_json(logs/'report_request.json', request)
     write_dashboard(output, payload)
     html = output/'查看结果.html'
     content = html.read_text(encoding='utf-8')
-    text = f'本次仅重算 BFLP 的 6 条记录，基础积分步长 {dt:g} s。完成状态见结果表。'
+    text = f'本次仅重算 BFLP 的 {len(results)} 条记录，基础积分步长 {dt:g} s。完成状态见结果表。'
     failures = [r['wave'].split('_')[0] for r in results if not r.get('promoted')]
     if failures:
-        text += ' 未替换的记录：'+', '.join(failures)+'；详情见 data/logs/bflp_six_rerun_state.json。'
+        text += ' 未替换的记录：'+', '.join(failures)+'；详情见 data/logs/bflp_rerun_state.json。'
     content = content.replace('<nav>', f'<div class="notice">{text}</div><nav>', 1)
     temporary = html.with_suffix('.tmp.html')
     temporary.write_text(content, encoding='utf-8')
@@ -271,52 +269,54 @@ def refresh_report(output: Path, results: list[dict], dt: float) -> None:
         save_csv(logs/'run_status.csv', state['cases'])
 
 
-def main() -> int:
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, 'reconfigure'):
-            stream.reconfigure(encoding='utf-8')
+def main(argv=None) -> int:
+    configure_console()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--analysis-dt', type=float, default=.0005)
-    parser.add_argument('--jobs', type=int, default=1)
+    parser.add_argument('--waves', nargs='+', default=WAVES, help='工况名，不带 .AT2 后缀')
+    parser.add_argument('--analysis-dt', type=float, default=ANALYSIS_DT)
+    parser.add_argument('--jobs', type=int, default=JOBS)
     parser.add_argument('--check-only', action='store_true')
     parser.add_argument('--report-only', action='store_true')
     parser.add_argument('--output', type=Path, default=OUTPUT)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not 0 < args.analysis_dt < .002 or args.jobs < 1:
         parser.error('Use a positive base step smaller than 0.002 s and positive jobs')
     output = args.output.resolve()
-    digest = preflight(output)
+    digest = preflight(output, args.waves)
     if args.check_only:
         print(json.dumps(dict(executable_sha256=digest, analysis_dt_s=args.analysis_dt,
-                              waves=WAVES, jobs=min(args.jobs, 6)), indent=2))
+                              waves=args.waves, jobs=min(args.jobs, len(args.waves))), indent=2))
         return 0
-    state_path = output/'data/logs/bflp_six_rerun_state.json'
+    state_path = output/'data/logs/bflp_rerun_state.json'
     if args.report_only:
-        state = json.loads(state_path.read_text(encoding='utf-8'))
+        saved_state = state_path if state_path.exists() else output/'data/logs/bflp_six_rerun_state.json'
+        state = json.loads(saved_state.read_text(encoding='utf-8'))
         refresh_report(output, state['results'], state['analysis_dt_s'])
         state.update(phase='completed', report=str(output/'查看结果.html'))
         dump_json(state_path, state)
         return 0
-    lock = output/'data/logs/bflp_six_rerun.lock'
+    lock = output/'data/logs/bflp_rerun.lock'
+    if (output/'data/logs/bflp_six_rerun.lock').exists():
+        raise FileExistsError('已有旧版 BFLP 重算任务持锁')
     with lock.open('x', encoding='utf-8') as f:
         f.write(str(os.getpid()))
-    stamp = datetime.now().strftime('bflp_six_dt0005_%Y%m%d_%H%M%S')
+    stamp = datetime.now().strftime('bflp_rerun_%Y%m%d_%H%M%S_%f')
     run = output/'data/reruns'/stamp
     run.mkdir(parents=True)
     state = dict(phase='preparing', pid=os.getpid(), analysis_dt_s=args.analysis_dt,
-                 executable_sha256=digest, run_directory=str(run), waves=list(WAVES), results=[])
+                 executable_sha256=digest, run_directory=str(run), waves=list(args.waves), results=[])
     dump_json(state_path, state)
     try:
-        cases = {wave: prepare(output, run, wave, args.analysis_dt) for wave in WAVES}
+        cases = {wave: prepare(output, run, wave, args.analysis_dt) for wave in args.waves}
         state['phase'] = 'solving'
         dump_json(state_path, state)
-        with ThreadPoolExecutor(max_workers=min(args.jobs, 6)) as pool:
+        with ThreadPoolExecutor(max_workers=min(args.jobs, len(args.waves))) as pool:
             tasks = {pool.submit(solve, *case): wave for wave, case in cases.items()}
             for task in as_completed(tasks):
                 wave = tasks[task]
                 try:
                     process = task.result()
-                    result = validate_and_promote(output, run, wave, cases[wave][0], process)
+                    result = validate_and_promote(output, run, wave, cases[wave][0], process, digest)
                 except Exception as exc:
                     traceback.print_exc()
                     result = dict(wave=wave, promoted=False, status='failed', message=str(exc))

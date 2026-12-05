@@ -1,8 +1,13 @@
+"""规范设计谱计算及绘图，图片默认保存到本目录的 output/。"""
+from pathlib import Path
+
 import numpy as np
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+
+OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
 # ================== Parameters ==================
 SITE_GROUP = "2"        # 1, 2, 3
@@ -43,26 +48,23 @@ def design_response_spectrum(T, Tg = T_G, zeta=ZAT, alpha_max=ALPHA_MAX):
     T = np.asarray(T, dtype=float)
     gamma, eta1, eta2 = damping_adjustment(zeta)
     alpha = np.zeros_like(T, dtype=float)
-    
+
     mask1 = (T >= 0.0) & (T <= 0.1)
     alpha[mask1] = ((eta2-0.45)/0.10*T[mask1]+0.45) * alpha_max
 
     mask2 = (T > 0.1) & (T <= Tg)
-    if np.any(mask2):
-        alpha[mask2] = eta2 * alpha_max
+    alpha[mask2] = eta2 * alpha_max
 
     mask3 = (T > Tg) & (T <= 5.0 * Tg)
-    if np.any(mask3):
-        alpha[mask3] = ((Tg/T[mask3])**gamma) * eta2 * alpha_max
-        
+    alpha[mask3] = ((Tg/T[mask3])**gamma) * eta2 * alpha_max
+
     mask4 = T > 5.0 * Tg
-    if np.any(mask4):
-        alpha[mask4] = (eta2*(0.2**gamma)-eta1*(T[mask4]-5.0*Tg)) * alpha_max
+    alpha[mask4] = (eta2*(0.2**gamma)-eta1*(T[mask4]-5.0*Tg)) * alpha_max
 
     return alpha
 
 
-def plot_design_spectrum(output_path="design_spectrum.png"):
+def plot_design_spectrum(output_path=OUTPUT_DIR / "design_spectrum.png"):
     """绘制设计反应谱并保存图片。"""
     T = np.linspace(0.0, 6.0, 2000)
     alpha = design_response_spectrum(T, Tg=T_G, zeta=ZAT, alpha_max=ALPHA_MAX)
@@ -76,11 +78,9 @@ def plot_design_spectrum(output_path="design_spectrum.png"):
     ax.set_xlim(0, X_MAX)
     ax.set_ylim(0, max(alpha.max() * 1.2, Y_MAX))
 
-    # 画出关键断点标记
-    # for x in [0.1, T_G, 5 * T_G]:
-    #     ax.axvline(x=x, color="gray", linestyle="--", linewidth=1, alpha=0.7)
-
     plt.tight_layout()
+    output_path = Path(output_path).expanduser().resolve()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=300)
     plt.close(fig)
     print(f"已保存图片：{output_path}")
@@ -88,5 +88,3 @@ def plot_design_spectrum(output_path="design_spectrum.png"):
 
 if __name__ == "__main__":
     plot_design_spectrum()
-
-

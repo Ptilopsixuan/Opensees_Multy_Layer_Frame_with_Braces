@@ -1,6 +1,6 @@
 """绘制 CSV 指定的 H1 调幅反应谱、算术平均谱及规范设计谱。
 
-直接运行即可；在下面修改路径、周期范围和绘图参数。
+直接运行即可；在下面修改路径、周期范围和绘图参数，图片及数值 CSV 默认保存到本目录的 output/。
 设计谱使用 code_spectrum.py 的公式，所有反应谱使用相同阻尼比和周期网格。
 """
 
@@ -13,15 +13,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 import code_spectrum as code_spec
-from combine_spectrum import make_periods
-from spectrum import read_at2_record, response_spectrum
-from peer_records import load_suite
+from spectrum import ROOT, make_periods, read_at2_record, response_spectrum
+from toolkit.peer import load_suite
 
-ROOT = Path(__file__).resolve().parents[1]
 
 # ================== 参数 ==================
 WAVE_DIR = ROOT / "waves" / "UnscaledAccRecord13458"
-OUTPUT = Path(__file__).with_name("all_wave_spectra.png")
+OUTPUT = code_spec.OUTPUT_DIR / "all_wave_spectra.png"
 MAX_PERIOD = 6.0
 PERIOD_STEP = 0.01
 DAMPING = code_spec.ZAT
@@ -32,10 +30,6 @@ FRAME_PERIODS = (
     ("LPSC", 1.148),
     ("CSC/TSC", 1.518),
     ("BRB", 1.861),
-    # ("BFLP", 1.1363326),
-    # ("LPSC", 1.4267763),
-    # ("CSC/TSC", 1.9248092),
-    # ("BRB", 2.5445989),
 )
 # ==========================================
 

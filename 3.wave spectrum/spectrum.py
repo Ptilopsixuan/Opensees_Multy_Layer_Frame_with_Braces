@@ -1,13 +1,14 @@
 """读取单条 AT2，计算并绘制加速度时程及 PSA 反应谱。
 
-直接运行使用下方参数，也可通过命令行指定记录、目标 PGA、调幅系数和阻尼比。
+直接运行使用下方参数，图片默认保存到本目录的 output/。
+也可通过命令行指定记录、目标 PGA、调幅系数、阻尼比和输出图片路径。
 response_spectrum 返回 (Sa, PSA)，绘图及设计谱比较使用 PSA，单位与输入一致。
 """
 from __future__ import annotations
 
 import argparse
 import math
-import re
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -19,6 +20,8 @@ from numba import njit
 import code_spectrum as code_spec
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "2.multy-layer model/PY"))
+from toolkit.results import read_motion
 
 # ================== 参数 ==================
 RECORD = "waves/RSN1118_KOBE_TDO000.AT2"
@@ -40,47 +43,8 @@ def _resolve_record_path(path: str | Path) -> Path:
 
 
 def read_at2_record(path: str | Path) -> tuple[np.ndarray, float]:
-    """读取 PEER/AT2，返回以 g 为单位的加速度及采样间隔 dt (s)。"""
-    file_path = _resolve_record_path(path)
-    text = file_path.read_text(encoding="utf-8-sig")
-    lines = text.splitlines()
-
-    header_idx = None
-    for i, line in enumerate(lines):
-        if "NPTS" in line.upper():
-            header_idx = i
-            break
-
-    if header_idx is None:
-        raise ValueError(f"{file_path}: 未找到 AT2 头信息，缺少 NPTS/DT。")
-
-    # 例如：NPTS= 2000, DT= 0.01 SEC
-    match = re.search(r"NPTS\s*=\s*(\d+)\s*,?\s*DT\s*=\s*([\d.EeDd+\-]+)", lines[header_idx], re.I)
-    if not match:
-        raise ValueError(f"{file_path}: 头信息格式不正确，无法解析 NPTS/DT。")
-
-    if not any(re.search(r"UNITS\s+OF\s+G", line, re.I) for line in lines[:header_idx + 1]):
-        raise ValueError(f"{file_path}: AT2 文件应包含 'UNITS OF G' 头信息。")
-
-    npts = int(match.group(1))
-    dt = float(match.group(2).replace("D", "E").replace("d", "e"))
-    if npts < 2 or not np.isfinite(dt) or dt <= 0.0:
-        raise ValueError(f"{file_path}: NPTS 至少为 2，DT 必须为有限正数。")
-
-    values = []
-    for line in lines[header_idx + 1:]:
-        values.extend(part for part in line.replace("D", "E").replace("d", "e").split())
-
-    arr = np.array(values, dtype=float)
-    if arr.size != npts:
-        raise ValueError(
-            f"{file_path}: 期待 {npts} 个加速度值，实际读取到 {arr.size} 个。"
-        )
-
-    if not np.all(np.isfinite(arr)):
-        raise ValueError(f"{file_path}: 加速度数据中存在非有限值。")
-
-    return arr, dt
+    """读取原始 AT2 的加速度 (g) 与采样间隔 (s)，共用模型的数据校验。"""
+    return read_motion(_resolve_record_path(path))
 
 
 @njit(cache=True)
@@ -163,6 +127,17 @@ def scale_acceleration(
     return acceleration * scale_factor, scale_factor
 
 
+def make_periods(max_period=MAX_PERIOD, period_step=PERIOD_STEP, extra_periods=()):
+    """比较谱共用的周期网格，包含规范谱分段点及指定的框架周期。"""
+    if not np.isfinite(max_period) or not 0 < max_period <= 6:
+        raise ValueError("最大周期必须在 (0, 6] s 内。")
+    if not np.isfinite(period_step) or period_step <= 0:
+        raise ValueError("周期步长必须为有限正数。")
+    periods = np.r_[np.arange(0, max_period, period_step), max_period,
+                    0.1, code_spec.T_G, 5 * code_spec.T_G, extra_periods]
+    return np.unique(periods[(periods >= 0) & (periods <= max_period)])
+
+
 def plot_spectrum(
     file_path: str | Path = RECORD,
     *,
@@ -172,68 +147,82 @@ def plot_spectrum(
     max_period: float = MAX_PERIOD,
     period_step: float = PERIOD_STEP,
     output: str | Path | None = None,
+    time_history: bool = True,
 ) -> Path:
-    """绘制调幅记录的时程、PSA 和相同阻尼比的规范谱；目标 PGA 优先。"""
+    """绘制单条记录；time_history=False 时仅比较谱，并导出同名 CSV。"""
     for name, value in (("调幅系数", scale_factor), ("最大周期", max_period), ("周期步长", period_step)):
         if not np.isfinite(value) or value <= 0:
             raise ValueError(f"{name}必须为有限正数。")
     path = _resolve_record_path(file_path)
     acceleration, dt = read_at2_record(path)
     acceleration, scale_factor = scale_acceleration(
-        acceleration, scale_factor=scale_factor, target_pga_gal=target_pga_gal,
-    )
+        acceleration, scale_factor=scale_factor, target_pga_gal=target_pga_gal)
     pga_g = float(np.max(np.abs(acceleration)))
-    periods = np.r_[np.arange(0, max_period, period_step), max_period]
+    periods = (np.r_[np.arange(0, max_period, period_step), max_period] if time_history
+               else make_periods(max_period, period_step))
     _, psa = response_spectrum(acceleration, dt, periods, damping)
     design = code_spec.design_response_spectrum(
-        periods, Tg=code_spec.T_G, zeta=damping, alpha_max=code_spec.ALPHA_MAX,
-    )
-    time = np.arange(acceleration.size) * dt
+        periods, Tg=code_spec.T_G, zeta=damping, alpha_max=code_spec.ALPHA_MAX)
 
-    fig, axes = plt.subplots(2, 1, figsize=(10, 8))
-    axes[0].plot(time, acceleration, "k-", linewidth=0.8)
-    axes[0].set(title=f"Ground Motion Time History: {path.name}",
-                xlabel="Time (s)", ylabel="Acceleration (g)", xlim=(0, time[-1]))
-    axes[0].text(0.98, 0.98,
-                 f"SF={scale_factor:.6g}; PGA={pga_g * GRAVITY_GAL:g} gal ({pga_g:.4g} g)",
-                 transform=axes[0].transAxes, ha="right", va="top")
-    axes[1].plot(periods, psa, color="#4477aa", linewidth=1.2, label="Ground-motion PSA")
-    axes[1].plot(periods, design, "k--", linewidth=1.8, label="Design spectrum")
-    axes[1].set(title=(f"PSA and Design Spectrum (damping={damping:.1%})\n"
-                       f"Tg={code_spec.T_G:.2f} s, alpha_max={code_spec.ALPHA_MAX:g}"),
-                xlabel="Period T (s)", ylabel="PSA (g)", xlim=(0, max_period), ylim=(0, None))
-    axes[1].legend()
-    for ax in axes:
-        ax.grid(True, linestyle="--", alpha=0.3)
+    if time_history:
+        fig, (motion_ax, ax) = plt.subplots(2, 1, figsize=(10, 8))
+        time = np.arange(acceleration.size) * dt
+        motion_ax.plot(time, acceleration, "k-", linewidth=0.8)
+        motion_ax.set(title=f"Ground Motion Time History: {path.name}",
+                      xlabel="Time (s)", ylabel="Acceleration (g)", xlim=(0, time[-1]))
+        motion_ax.text(0.98, 0.98,
+                       f"SF={scale_factor:.6g}; PGA={pga_g * GRAVITY_GAL:g} gal ({pga_g:.4g} g)",
+                       transform=motion_ax.transAxes, ha="right", va="top")
+        motion_ax.grid(True, linestyle="--", alpha=0.3)
+        title = (f"PSA and Design Spectrum (damping={damping:.1%})\n"
+                 f"Tg={code_spec.T_G:.2f} s, alpha_max={code_spec.ALPHA_MAX:g}")
+    else:
+        fig, ax = plt.subplots(figsize=(10, 6))
+        title = (f"Response Spectrum Comparison: {Path(file_path).name}\n"
+                 f"PGA={pga_g * GRAVITY_GAL:g} gal, SF={scale_factor:.6g}, ξ={damping:.1%}, Tg={code_spec.T_G:.2f} s")
+    ax.plot(periods, psa, color="#4477aa", linewidth=1.2, label="Ground-motion PSA")
+    ax.plot(periods, design, "k--" if time_history else "k-",
+            linewidth=1.8 if time_history else 2.2, label="Design spectrum")
+    ax.set(title=title, xlabel="Period T (s)", ylabel="PSA (g)", xlim=(0, max_period), ylim=(0, None))
+    ax.grid(True, linestyle="--", alpha=0.3 if time_history else 0.4)
+    ax.legend()
     fig.tight_layout()
 
-    destination = Path(output).expanduser().resolve() if output is not None else path.with_name(f"{path.stem}_spectrum.png")
+    filename = f"{path.stem}_spectrum.png" if time_history else "combined_spectrum.png"
+    destination = Path(output).expanduser().resolve() if output is not None else code_spec.OUTPUT_DIR / filename
     destination.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(destination, dpi=300)
     plt.close(fig)
+    if not time_history:
+        np.savetxt(destination.with_suffix(".csv"), np.column_stack((periods, psa, design)),
+                   delimiter=",", header="T_s,record_PSA_g,design_PSA_g", comments="", encoding="utf-8-sig")
     print(f"Saved response spectrum: {destination}")
     return destination
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="绘制单条 AT2 的时程和 PSA 反应谱")
+def main(argv=None, *, time_history=True, output=None, damping=DAMPING,
+         max_period=MAX_PERIOD, period_step=PERIOD_STEP) -> int:
+    parser = argparse.ArgumentParser(description="绘制单条 AT2 的时程及 PSA，或仅比较 PSA 与规范谱")
     parser.add_argument("record", nargs="?", default=RECORD, help="AT2 文件路径")
     scaling = parser.add_mutually_exclusive_group()
     scaling.add_argument("--scale-factor", type=float, help="使用倍率调幅，覆盖参数区的目标 PGA")
-    scaling.add_argument("--pga-gal", "--gal", type=float, default=TARGET_PGA_GAL,
-                         help="目标 PGA，单位 gal；默认使用参数区设置")
-    parser.add_argument("--damping", type=float, default=DAMPING, help="阻尼比，例如 0.05")
-    parser.add_argument("--max-period", type=float, default=MAX_PERIOD, help="最大周期 (s)")
-    parser.add_argument("--period-step", type=float, default=PERIOD_STEP, help="周期步长 (s)")
-    parser.add_argument("--output", type=Path, default=None, help="输出图片路径")
-    args = parser.parse_args()
+    scaling.add_argument("--pga-gal", "--gal", type=float, default=TARGET_PGA_GAL, help="目标 PGA，单位 gal")
+    parser.add_argument("--damping", type=float, default=damping, help="阻尼比，例如 0.05")
+    parser.add_argument("--max-period", type=float, default=max_period, help="最大周期 (s)")
+    parser.add_argument("--period-step", type=float, default=period_step, help="周期步长 (s)")
+    parser.add_argument("--output", type=Path, default=output, help="输出图片路径，默认保存到脚本目录的 output/")
+    args = parser.parse_args(argv)
     try:
         plot_spectrum(args.record,
                       scale_factor=SCALE_FACTOR if args.scale_factor is None else args.scale_factor,
                       target_pga_gal=args.pga_gal if args.scale_factor is None else None, damping=args.damping,
-                      max_period=args.max_period, period_step=args.period_step, output=args.output)
+                      max_period=args.max_period, period_step=args.period_step,
+                      output=args.output, time_history=time_history)
     except (OSError, ValueError) as exc:
-        parser.error(str(exc))
+        if time_history:
+            parser.error(str(exc))
+        print(f"处理失败：{exc}", file=sys.stderr)
+        return 1
     return 0
 
 

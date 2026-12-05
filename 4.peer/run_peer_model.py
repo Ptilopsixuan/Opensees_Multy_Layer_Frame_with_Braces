@@ -9,12 +9,10 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-import sys
 
-from read_peer_waves import ROOT, SEARCH_RESULTS, WAVE_DIR, read_h1_waves
+from read_peer_waves import ROOT, SEARCH_RESULTS, WAVE_DIR
 
 # ================== 参数 ==================
-MODEL_PY = ROOT / "2.multy-layer model" / "PY"
 OPENSEES = ROOT / "OpenSeesChuckv2.exe"
 OUTPUT = Path(__file__).resolve().parent / "output" / "UnscaledAccRecord13458"
 BRACES = ("brb", "csc", "tsc", "lpsc", "bflp")
@@ -27,11 +25,8 @@ OPEN_REPORT = False
 
 
 def main(argv=None) -> int:
-    if not (MODEL_PY / "toolkit" / "runner" / "suites.py").is_file():
-        raise FileNotFoundError(f"找不到多层框架模型入口：{MODEL_PY}")
-    sys.path.insert(0, str(MODEL_PY))
-    from toolkit import configure_console                       # type: ignore
-    from toolkit.runner.suites import SuiteSettings, main as run_suite  # type: ignore
+    from toolkit import configure_console
+    from toolkit.runner.suites import SuiteSettings, main as run_suite
 
     configure_console()
     parser = argparse.ArgumentParser(add_help=False)
@@ -43,12 +38,7 @@ def main(argv=None) -> int:
             parser.error('--statistics-only 只接受 --output，不启动结构分析')
         from toolkit.reporting.statistics import refresh_statistics
         return refresh_statistics(options.output)
-    # 先由第一个文件读取并核对 H1、采样信息和最终放大系数。
-    records = read_h1_waves(SEARCH_RESULTS, WAVE_DIR)
-    print(f"已核对 {len(records)} 条 H1；计划 {len(records) * len(BRACES)} 个结构工况。")
-
-    # 复用模型的 PEER 接口，保持输入快照、结果复用及报告流程。
-    # 模型读取同一份原始 AT2 和 CSV；不传入提前调幅后的数组，也不按固定 PGA 再归一化。
+    # H1、最终系数与波形由共用模型入口核对；原始加速度只调幅一次。
     settings = SuiteSettings(mode="waves", peer_csv=SEARCH_RESULTS, wave_dir=WAVE_DIR,
                              jobs=JOBS, open_report=OPEN_REPORT)
     arguments = [

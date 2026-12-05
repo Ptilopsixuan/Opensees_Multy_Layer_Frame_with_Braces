@@ -15,20 +15,21 @@ RESIDUAL_METHOD = "free_vibration_extrema_midpoint"
 END_TIME_TOLERANCE_S = 1e-6
 
 
-def read_motion(path: Path, plain_dt: float | None = None) -> tuple[np.ndarray, float]:
+def read_motion(path: str | Path, plain_dt: float | None = None) -> tuple[np.ndarray, float]:
     """PEER AT2: read NPTS/DT. Plain files: accelerations in g and explicit dt."""
+    path = Path(path)
     lines = path.read_text(encoding="utf-8-sig").splitlines()
-    if path.suffix.lower() == ".at2":
+    if path.suffix.lower() == ".at2" or (plain_dt is None and any("NPTS" in line.upper() for line in lines)):
         header_index = next((i for i, line in enumerate(lines) if "NPTS" in line.upper()), None)
         if header_index is None:
             raise ValueError(f"{path}: missing AT2 NPTS/DT header")
-        match = re.search(r"NPTS\s*=\s*(\d+)\s*,?\s*DT\s*=\s*([\d.Ee+\-]+)", lines[header_index], re.I)
+        match = re.search(r"NPTS\s*=\s*(\d+)\s*,?\s*DT\s*=\s*([\d.EeDd+\-]+)", lines[header_index], re.I)
         if not match:
             raise ValueError(f"{path}: invalid AT2 header")
-        if not any(re.search(r"UNITS\s+OF\s+G\b", line, re.I) for line in lines[:header_index]):
+        if not any(re.search(r"UNITS\s+OF\s+G\b", line, re.I) for line in lines[:header_index + 1]):
             raise ValueError(f"{path}: expected AT2 acceleration in units of g")
         expected = int(match[1])
-        dt = float(match[2])
+        dt = float(match[2].replace("D", "E").replace("d", "e"))
         values = " ".join(lines[header_index + 1:]).split()
     else:
         if plain_dt is None:
@@ -46,7 +47,7 @@ def read_motion(path: Path, plain_dt: float | None = None) -> tuple[np.ndarray, 
 
 
 def table(case_dir: Path, filename: str) -> list[dict[str, str]]:
-    with (case_dir / filename).open(encoding="utf-8", newline="") as stream:
+    with (case_dir / filename).open(encoding="utf-8-sig", newline="") as stream:
         return list(csv.DictReader(stream))
 
 
